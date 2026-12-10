@@ -43,3 +43,5 @@ latest: digest: sha256:9edae1ca01a78607a06a4600530b65e94723f9ba9f79ed91028bfc20d
 v1: digest: sha256:9edae1ca01a78607a06a4600530b65e94723f9ba9f79ed91028bfc20db566448 size: 856
 PS> docker tag fraud-detection-frontend:latest amna088/fraud-detection-frontend:v1
 PS> docker push --all-tags amna088/fraud-detection-frontend
+latest: digest: sha256:8913a27f7f522ba1efa65d89a997196f645514518f1535f6d55c74a20c40fcb8 size: 856
+v1: digest: sha256:8913a27f7f522ba1efa65d89a997196f645514518f1535f6d55c74a20c40fcb8 size: 856

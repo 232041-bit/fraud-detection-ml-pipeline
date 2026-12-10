@@ -1,0 +1,173 @@
+# Lab 11 - Docker & Containerization: full command log (all commands executed, 2026-12-10)
+
+# ---- Task 5.1: check installation ----
+PS> docker --version
+Docker version 29.9.3, build 5457199
+
+PS> docker ps
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+
+# ---- Task 6.1: hello-world ----
+PS> docker run hello-world
+
+Hello from Docker!
+This message shows that your installation appears to be working correctly.
+
+To generate this message, Docker took the following steps:
+ 1. The Docker client contacted the Docker daemon.
+ 2. The Docker daemon pulled the "hello-world" image from the Docker Hub.
+    (amd64)
+ 3. The Docker daemon created a new container from that image which runs the
+    executable that produces the output you are currently reading.
+ 4. The Docker daemon streamed that output to the Docker client, which sent it
+    to your terminal.
+
+To try something more ambitious, you can run an Ubuntu container with:
+ $ docker run -it ubuntu bash
+
+Share images, automate workflows, and more with a free Docker ID:
+ https://hub.docker.com/
+
+For more examples and ideas, visit:
+ https://docs.docker.com/get-started/
+
+
+# ---- Task 6.2: NGINX with port mapping 8080:80 ----
+PS> docker run -d -p 8080:80 --name my-nginx nginx
+2e615e564a8589201ddf440f70936fcdc047efb5f66bdae9c107fe39d34120c2
+
+PS> docker ps
+CONTAINER ID   IMAGE     COMMAND                  CREATED         STATUS         PORTS                  NAMES
+2e615e564a85   nginx     "/docker-entrypoint.…"   2 seconds ago   Up 2 seconds   0.0.0.0:8080->80/tcp   my-nginx
+
+PS> curl -s --noproxy '*' http://localhost:8080 | grep -i '<title>'
+<title>Welcome to nginx!</title>
+
+PS> curl -s --noproxy '*' -o /dev/null http://localhost:8080; curl -s --noproxy '*' -o /dev/null http://localhost:8080
+
+PS> docker logs my-nginx
+/docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration
+/docker-entrypoint.sh: Looking for shell scripts in /docker-entrypoint.d/
+/docker-entrypoint.sh: Launching /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh
+10-listen-on-ipv6-by-default.sh: info: ipv6 not available
+/docker-entrypoint.sh: Sourcing /docker-entrypoint.d/15-local-resolvers.envsh
+/docker-entrypoint.sh: Launching /docker-entrypoint.d/20-envsubst-on-templates.sh
+/docker-entrypoint.sh: Launching /docker-entrypoint.d/30-tune-worker-processes.sh
+/docker-entrypoint.sh: Configuration complete; ready for start up
+2026/12/10 17:49:06 [notice] 1#1: using the "epoll" event method
+2026/12/10 17:49:06 [notice] 1#1: nginx/1.31.11
+2026/12/10 17:49:06 [notice] 1#1: built by gcc 14.2.0 (Debian 14.2.0-19) 
+2026/12/10 17:49:06 [notice] 1#1: OS: Linux 6.18.44-fc-v1478
+2026/12/10 17:49:06 [notice] 1#1: getrlimit(RLIMIT_NOFILE): 20000:20000
+2026/12/10 17:49:06 [notice] 1#1: start worker processes
+2026/12/10 17:49:06 [notice] 1#1: start worker process 20
+2026/12/10 17:49:06 [notice] 1#1: start worker process 21
+2026/12/10 17:49:06 [notice] 1#1: start worker process 22
+2026/12/10 17:49:06 [notice] 1#1: start worker process 23
+172.17.0.1 - - [10/Dec/2026:17:49:08 +0000] "GET / HTTP/1.1" 200 896 "-" "curl/8.5.0" "-"
+172.17.0.1 - - [10/Dec/2026:17:49:08 +0000] "GET / HTTP/1.1" 200 896 "-" "curl/8.5.0" "-"
+172.17.0.1 - - [10/Dec/2026:17:49:08 +0000] "GET / HTTP/1.1" 200 896 "-" "curl/8.5.0" "-"
+
+# ---- Task 6.3: lifecycle & cleanup ----
+PS> docker stop my-nginx
+my-nginx
+
+PS> docker ps -a
+CONTAINER ID   IMAGE         COMMAND                  CREATED          STATUS                              PORTS     NAMES
+2e615e564a85   nginx         "/docker-entrypoint.…"   3 seconds ago    Exited (0) Less than a second ago             my-nginx
+0b2aaa02f6c5   hello-world   "/hello"                 3 seconds ago    Exited (0) 2 seconds ago                      hungry_wing
+5cf7dbfe6731   hello-world   "/hello"                 36 seconds ago   Exited (0) 35 seconds ago                     condescending_moser
+
+PS> docker rm my-nginx
+my-nginx
+
+PS> docker images
+IMAGE                                    ID             DISK USAGE   CONTENT SIZE   EXTRA
+fraud-detection-backend:latest           750ce7684e03        754MB          191MB        
+fraud-detection-frontend:latest          9fff4f023f59        789MB          205MB        
+hello-world:latest                       d773b3043ff1       25.9kB         9.49kB   U    
+mirror.gcr.io/library/nginx:latest       de707b1306d4        255MB         69.8MB        
+mirror.gcr.io/library/node:26-alpine     86e5f875d148        252MB         63.4MB        
+mirror.gcr.io/library/python:3.11-slim   7032841967d0        189MB         47.8MB        
+mirror.gcr.io/library/python:3.12-slim   5b5fe805d367        179MB         45.4MB        
+nginx:latest                             de707b1306d4        255MB         69.8MB        
+node:26-alpine                           7dda3db71906        252MB         63.2MB        
+python:3.11-slim                         9163f0602cf5        187MB         45.7MB        
+python:3.12-slim                         7d14c53fce1a        178MB         43.4MB        
+
+# ---- Section 7: first custom image flask-demo:v1 ----
+PS> cd lab11-docker-flask/v1 && docker build --pull=false --progress=plain -t flask-demo:v1 . 2>&1 | grep -E 'CACHED|naming|^#[0-9]+ \[[0-9]/[0-9]\]|ERROR' ; cd - >/dev/null
+#5 [1/5] FROM docker.io/library/python:3.11-slim@sha256:9163f0602cf5eb67b0dbd42991b7624e5484fa9c83d1dd3557dc7545c2286ddc
+#6 [4/5] RUN pip install --no-cache-dir -r requirements.txt
+#6 CACHED
+#7 [2/5] WORKDIR /app
+#7 CACHED
+#8 [3/5] COPY requirements.txt .
+#8 CACHED
+#9 [5/5] COPY . .
+#9 CACHED
+#10 naming to docker.io/library/flask-demo:v1 done
+
+PS> docker images
+IMAGE                                    ID             DISK USAGE   CONTENT SIZE   EXTRA
+flask-demo:v1                            348325cb8544        211MB         51.5MB        
+fraud-detection-backend:latest           750ce7684e03        754MB          191MB        
+fraud-detection-frontend:latest          9fff4f023f59        789MB          205MB        
+hello-world:latest                       d773b3043ff1       25.9kB         9.49kB   U    
+mirror.gcr.io/library/nginx:latest       de707b1306d4        255MB         69.8MB        
+mirror.gcr.io/library/node:26-alpine     86e5f875d148        252MB         63.4MB        
+mirror.gcr.io/library/python:3.11-slim   7032841967d0        189MB         47.8MB        
+mirror.gcr.io/library/python:3.12-slim   5b5fe805d367        179MB         45.4MB        
+nginx:latest                             de707b1306d4        255MB         69.8MB        
+node:26-alpine                           7dda3db71906        252MB         63.2MB        
+python:3.11-slim                         9163f0602cf5        187MB         45.7MB        
+python:3.12-slim                         7d14c53fce1a        178MB         43.4MB        
+
+PS> docker run -d -p 5000:5000 --name flask-container-v1 flask-demo:v1
+6cd5d666db5aac2c2593a940242713c2b3b9ce1a85d8c9929da8043407a58a31
+
+PS> curl -s --noproxy '*' http://localhost:5000
+{"message":"Hello from inside a Docker Container!","status":"success"}
+
+# ---- Section 8 Task A+B: /info added, rebuilt as v2 (note CACHED pip layer) ----
+PS> cd lab11-docker-flask && docker build --pull=false --progress=plain -t flask-demo:v2 . 2>&1 | grep -E 'CACHED|naming|^#[0-9]+ \[[0-9]/[0-9]\]|ERROR' ; cd - >/dev/null
+#5 [1/5] FROM docker.io/library/python:3.11-slim@sha256:9163f0602cf5eb67b0dbd42991b7624e5484fa9c83d1dd3557dc7545c2286ddc
+#6 [4/5] RUN pip install --no-cache-dir -r requirements.txt
+#6 CACHED
+#7 [2/5] WORKDIR /app
+#7 CACHED
+#8 [3/5] COPY requirements.txt .
+#8 CACHED
+#9 [5/5] COPY . .
+#9 CACHED
+#10 naming to docker.io/library/flask-demo:v2 done
+
+# ---- Task C: v2 on host port 5001 while v1 keeps running on 5000 ----
+PS> docker run -d -p 5001:5000 --name flask-container-v2 flask-demo:v2
+8b3b63f7451dc5b30481b66d3fc35bdb059cdc4494f8697f3df5bcce045c06f4
+
+# ---- Deliverable 2: docker --version + docker ps (both containers running) ----
+PS> docker --version
+Docker version 29.9.3, build 5457199
+
+PS> docker ps
+CONTAINER ID   IMAGE           COMMAND           CREATED         STATUS         PORTS                    NAMES
+8b3b63f7451d   flask-demo:v2   "python app.py"   3 seconds ago   Up 3 seconds   0.0.0.0:5001->5000/tcp   flask-container-v2
+6cd5d666db5a   flask-demo:v1   "python app.py"   6 seconds ago   Up 5 seconds   0.0.0.0:5000->5000/tcp   flask-container-v1
+
+# ---- Deliverable 3: docker images (flask-demo:v1 and v2 with sizes) ----
+PS> docker images flask-demo
+IMAGE           ID             DISK USAGE   CONTENT SIZE   EXTRA
+flask-demo:v1   348325cb8544        211MB         51.5MB   U    
+flask-demo:v2   405d3c17797f        211MB         51.5MB   U    
+
+# ---- Task D: verify both endpoints ----
+PS> curl -s --noproxy '*' http://localhost:5000
+{"message":"Hello from inside a Docker Container!","status":"success"}
+
+PS> curl -s --noproxy '*' http://localhost:5001/info
+{"course":"DevOps (Fall 2026) - Lab 11","image_version":"v2","name":"Amna Arshad","program":"BSSE","repository":"https://github.com/232041-bit/fraud-detection-ml-pipeline","research_project_title":"Drift-Aware and Uncertainty-Aware Bank Account Fraud Detection with Logistic Regression and Random Forest","roll_number":"232041","section":"BSSE Fall 2023 - Semester VII","university":"Air University"}
+
+PS> curl -s --noproxy '*' http://localhost:5001
+{"message":"Hello from inside a Docker Container!","status":"success"}
+

@@ -1,0 +1,16 @@
+# Lab 13 Sections 1-9: "hello" full-stack tutorial (Angular + Flask)
+# Run from this folder:  docker compose up --build
+services:
+  backend:
+    build: ./backend
+    container_name: hello-backend
+    ports:
+      - "5000:5000"
+
+  frontend:
+    build: ./frontend
+    container_name: hello-frontend
+    ports:
+      - "4200:4200"
+    depends_on:
+      - backend

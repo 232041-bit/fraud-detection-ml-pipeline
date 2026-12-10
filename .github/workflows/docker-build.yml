@@ -86,6 +86,33 @@ jobs:
           curl -fsS http://localhost:5001/info | tee info.json ; echo
           grep -q '"roll_number"' info.json
 
+  lab13-hello:
+    name: Lab 13 hello full-stack (Sections 1-9)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lab13-hello-fullstack
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker images
+        run: docker compose build
+      - name: Start hello-backend and hello-frontend
+        run: docker compose up -d
+      - name: Verify both services
+        run: |
+          docker compose ps
+          for i in $(seq 1 40); do curl -fsS http://localhost:4200 >/dev/null && break; sleep 3; done
+          curl -fsS http://localhost:5000/api/hello | tee hello.json; echo
+          grep -q 'Hello from Flask Backend' hello.json
+          curl -fsS -H 'Origin: http://localhost:4200' -D - -o /dev/null http://localhost:5000/api/hello | grep -i 'access-control-allow-origin'
+          curl -fsS http://localhost:4200 | grep -q 'app-root'
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
+      - name: Stop
+        if: always()
+        run: docker compose down
+
   publish:
     name: Push images to GitHub Container Registry
     needs: docker-build

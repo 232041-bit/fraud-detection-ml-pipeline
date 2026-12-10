@@ -1,0 +1,19 @@
+<div class="container">
+  <h1>Angular + Flask Integration</h1>
+  <p>My first full-stack application &mdash; Amna Arshad (232041), DevOps Lab 13</p>
+  <hr>
+
+  <h2>Backend Connection</h2>
+  <button (click)="getFlaskMessage()">
+    Connect to Flask Backend
+  </button>
+
+  @if (flaskMessage()) {
+    <div class="response">
+      <h3>Response from Flask:</h3>
+      <p>{{ flaskMessage() }}</p>
+    </div>
+  }
+
+  <router-outlet />
+</div>

@@ -21,3 +21,7 @@ data/FraudDetection_Dataset.csv
 
 # Local logs
 *.log
+
+# Python virtual environments (Lab 13 .gitignore)
+venv/
+backend/venv/

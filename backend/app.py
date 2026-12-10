@@ -13,6 +13,7 @@ Endpoints
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 from pathlib import Path
@@ -21,6 +22,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from flask import Flask, jsonify, request
+from flask_cors import CORS
 
 BASE = Path(__file__).resolve().parent
 ROOT = BASE.parent
@@ -68,6 +70,9 @@ DRIFT_LOG: dict[str, list] = {m: [] for m in ALL_MODELS}
 DECISION_LABEL = {0: "APPROVE", 1: "MANUAL_REVIEW", 2: "FLAG_FRAUD"}
 
 app = Flask(__name__)
+# Allow the Angular development origin to call this API directly (Lab 13, Section 4).
+# The dashboard normally goes through the Angular proxy (/api -> backend:5000).
+CORS(app, origins=["http://localhost:4200", "http://127.0.0.1:4200"])
 
 
 def _member_probs(name: str, frame: pd.DataFrame) -> np.ndarray:
@@ -303,4 +308,7 @@ def novelty_summary():
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    # Locally Flask listens on 127.0.0.1; the Docker image sets FLASK_HOST=0.0.0.0
+    # so that the container's published port is reachable from the host.
+    app.run(host=os.environ.get("FLASK_HOST", "127.0.0.1"),
+            port=int(os.environ.get("FLASK_PORT", "5000")), debug=False)

@@ -1,0 +1,77 @@
+# Lab 13 - Full stack with Docker Compose: command log (2026-12-10)
+
+PS> docker --version
+Docker version 29.9.3, build 5457199
+
+PS> docker compose version
+Docker Compose version v5.7.1
+
+PS> docker compose build --pull=false 2>&1 | grep -E 'Built|naming|ERROR'
+#22 naming to docker.io/library/fraud-detection-frontend:latest done
+#23 naming to docker.io/library/fraud-detection-backend:latest done
+ Image fraud-detection-frontend:latest Built 
+ Image fraud-detection-backend:latest Built 
+
+PS> docker compose up -d 2>&1
+ Network fraud-detection-ml-pipeline_default Creating 
+ Network fraud-detection-ml-pipeline_default Created 
+ Container fraud-backend Creating 
+ Container fraud-backend Created 
+ Container fraud-frontend Creating 
+ Container fraud-frontend Created 
+ Container fraud-backend Starting 
+ Container fraud-backend Started 
+ Container fraud-backend Waiting 
+ Container fraud-backend Healthy 
+ Container fraud-frontend Starting 
+ Container fraud-frontend Started 
+
+PS> docker compose ps
+NAME             IMAGE                             COMMAND                  SERVICE    CREATED          STATUS                    PORTS
+fraud-backend    fraud-detection-backend:latest    "python backend/app.…"   backend    12 seconds ago   Up 11 seconds (healthy)   0.0.0.0:5000->5000/tcp
+fraud-frontend   fraud-detection-frontend:latest   "docker-entrypoint.s…"   frontend   12 seconds ago   Up 6 seconds              0.0.0.0:4200->4200/tcp
+
+PS> docker images 'fraud-detection-*'
+IMAGE                             ID             DISK USAGE   CONTENT SIZE   EXTRA
+fraud-detection-backend:latest    1326ed41124b        754MB          191MB   U    
+fraud-detection-frontend:latest   49c6e4037a6f        789MB          205MB   U    
+
+# ---- API checks (backend direct on 5000, and through the Angular proxy on 4200) ----
+PS> curl -s --noproxy '*' http://localhost:5000/health | head -c 300
+{"default_model":"random_forest","features":31,"model_info":{"deep_ensemble":{"label":"Deep Ensemble (5 MLPs)","uncertainty":"deep ensemble"},"logistic_regression":{"label":"Logistic Regression","uncertainty":"predictive entropy only"},"mc_dropout":{"label":"MC-Dropout MLP","uncertainty":"Monte Carl
+PS> curl -s --noproxy '*' http://localhost:4200/api/health | head -c 300
+{"default_model":"random_forest","features":31,"model_info":{"deep_ensemble":{"label":"Deep Ensemble (5 MLPs)","uncertainty":"deep ensemble"},"logistic_regression":{"label":"Logistic Regression","uncertainty":"predictive entropy only"},"mc_dropout":{"label":"MC-Dropout MLP","uncertainty":"Monte Carl
+PS> curl -s --noproxy '*' -X POST -H 'Content-Type: application/json' -d @backend/test_payload.json 'http://localhost:5000/predict?model=random_forest' | python3 -c 'import json,sys; d=json.load(sys.stdin); print({k:d[k] for k in ["model","prediction","decision","fraud_probability","threshold"]})'
+{'model': 'random_forest', 'prediction': 'Legitimate', 'decision': 'APPROVE', 'fraud_probability': 0.017945129684682405, 'threshold': 0.3390764753470697}
+
+PS> curl -s --noproxy '*' -X POST -H 'Content-Type: application/json' -d @backend/test_payload.json 'http://localhost:5000/predict?model=logistic_regression' | python3 -c 'import json,sys; d=json.load(sys.stdin); print({k:d[k] for k in ["model","prediction","decision","fraud_probability","threshold"]})'
+{'model': 'logistic_regression', 'prediction': 'Legitimate', 'decision': 'APPROVE', 'fraud_probability': 8.48325432719176e-06, 'threshold': 0.9994876112515068}
+
+PS> curl -sI --noproxy '*' -H 'Origin: http://localhost:4200' http://localhost:5000/health | grep -i access-control
+Access-Control-Allow-Origin: http://localhost:4200
+
+# ---- tests inside the backend container ----
+PS> docker compose exec -T backend python -m pytest -q backend/tests --deselect backend/tests/test_structure.py::test_source_files_exist 2>&1 | tail -3
+..................                                                       [100%]
+18 passed, 1 deselected in 2.27s
+
+PS> docker compose logs --tail=8 backend
+fraud-backend  |  * Running on http://172.18.0.2:5000
+fraud-backend  | Press CTRL+C to quit
+fraud-backend  | 127.0.0.1 - - [10/Dec/2026 17:49:45] "GET /health HTTP/1.1" 200 -
+fraud-backend  | 172.18.0.1 - - [10/Dec/2026 17:49:51] "GET /health HTTP/1.1" 200 -
+fraud-backend  | 172.18.0.3 - - [10/Dec/2026 17:49:51] "GET /health HTTP/1.1" 200 -
+fraud-backend  | 172.18.0.1 - - [10/Dec/2026 17:49:51] "POST /predict?model=random_forest HTTP/1.1" 200 -
+fraud-backend  | 172.18.0.1 - - [10/Dec/2026 17:49:51] "POST /predict?model=logistic_regression HTTP/1.1" 200 -
+fraud-backend  | 172.18.0.1 - - [10/Dec/2026 17:49:51] "HEAD /health HTTP/1.1" 200 -
+
+PS> docker compose logs --tail=8 frontend
+fraud-frontend  |                     | Initial total | 123.92 kB
+fraud-frontend  | 
+fraud-frontend  | Application bundle generation complete. [2.546 seconds] - 2026-12-10T17:49:49.230Z
+fraud-frontend  | 
+fraud-frontend  | Watch mode enabled. Watching for file changes...
+fraud-frontend  | NOTE: Raw file sizes do not reflect development server per-request transformations.
+fraud-frontend  |   ➜  Local:   http://localhost:4200/
+fraud-frontend  |   ➜  Network: http://172.18.0.3:4200/  eth0
+

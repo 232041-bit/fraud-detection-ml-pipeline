@@ -82,6 +82,18 @@ python -m pytest -q backend\tests
 cd frontend ; npm run build
 ```
 
+## Run with Docker (Lab 11 + Lab 13)
+[![Full Stack Docker Build](https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/workflows/docker-build.yml/badge.svg)](https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/workflows/docker-build.yml)
+
+```powershell
+docker compose up --build     # Angular http://localhost:4200 , Flask http://localhost:5000/health
+docker compose ps
+docker compose down
+```
+- `compose.yaml` starts `backend` (Flask + models, `backend/Dockerfile`) and `frontend` (Angular, `frontend/Dockerfile`).
+- CI: `.github/workflows/docker-build.yml` builds both images, starts the stack, smoke-tests it and runs the tests inside the container.
+- Lab 13 report: **[docs/LAB13_REPORT.md](docs/LAB13_REPORT.md)** · Lab 11 (Flask `flask-demo:v1/v2`, `/info`): **[docs/LAB11_REPORT.md](docs/LAB11_REPORT.md)**
+
 ## Links
 - Repository: https://github.com/232041-bit/fraud-detection-ml-pipeline
 - GitHub Pages: https://232041-bit.github.io/fraud-detection-ml-pipeline/

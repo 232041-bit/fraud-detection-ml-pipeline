@@ -6,6 +6,8 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      labels:
+        org.opencontainers.image.source: https://github.com/232041-bit/fraud-detection-ml-pipeline
     image: fraud-detection-backend:latest
     container_name: fraud-backend
     ports:
@@ -13,7 +15,10 @@ services:
     restart: unless-stopped
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      labels:
+        org.opencontainers.image.source: https://github.com/232041-bit/fraud-detection-ml-pipeline
     image: fraud-detection-frontend:latest
     container_name: fraud-frontend
     ports:

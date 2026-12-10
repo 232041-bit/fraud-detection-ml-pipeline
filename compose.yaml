@@ -1,0 +1,24 @@
+# Lab 13 - run the full fraud-detection stack with one command:
+#   docker compose up --build
+# Frontend: http://localhost:4200    Backend API: http://localhost:5000/health
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: fraud-detection-backend:latest
+    container_name: fraud-backend
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    image: fraud-detection-frontend:latest
+    container_name: fraud-frontend
+    ports:
+      - "4200:4200"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped

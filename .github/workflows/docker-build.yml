@@ -91,6 +91,8 @@ jobs:
     needs: docker-build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # Optional extra (not required by Lab 13): never mark the build red because of the registry.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: docker/login-action@v3

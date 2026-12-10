@@ -1,0 +1,45 @@
+Lab 13 exercise (fraud-detection stack) on laptop - Fri Dec 11 00:23:59 PST 2026
+PS> docker compose up --build -d --wait
+ Image fraud-detection-frontend:latest Built 
+ Container fraud-backend Creating 
+ Container fraud-backend Created 
+ Container fraud-frontend Creating 
+ Container fraud-frontend Created 
+ Container fraud-backend Starting 
+ Container fraud-backend Started 
+ Container fraud-backend Waiting 
+ Container fraud-backend Healthy 
+ Container fraud-frontend Starting 
+ Container fraud-frontend Started 
+ Container fraud-backend Waiting 
+ Container fraud-frontend Waiting 
+ Container fraud-backend Healthy 
+ Container fraud-frontend Healthy 
+
+PS> docker compose ps
+NAME             IMAGE                             COMMAND                  SERVICE    CREATED         STATUS                   PORTS
+fraud-backend    fraud-detection-backend:latest    "python backend/app.…"   backend    8 seconds ago   Up 7 seconds (healthy)   0.0.0.0:5000->5000/tcp, [::]:5000->5000/tcp
+fraud-frontend   fraud-detection-frontend:latest   "docker-entrypoint.s…"   frontend   8 seconds ago   Up 2 seconds             0.0.0.0:4200->4200/tcp, [::]:4200->4200/tcp
+
+PS> docker images fraud-detection-*
+IMAGE                             ID             DISK USAGE   CONTENT SIZE   EXTRA
+fraud-detection-backend:latest    9edae1ca01a7        883MB          222MB   U    
+fraud-detection-frontend:latest   8913a27f7f52        789MB          205MB   U    
+
+PS> curl http://localhost:5000/health
+{"default_model":"random_forest","features":31,"model_info":{"deep_ensemble":{"label":"Deep Ensemble (5 MLPs)","uncertainty":"deep ensemble"},"logistic_regression":{"label":"Logistic Regression","uncertainty":"predictive entropy only"},"mc_dropout":{"label":"MC-Dropout MLP","uncertainty":"Monte Carlo dropout (T=30)"},"random_forest":{"label":"Random Forest","uncertainty":"tree-ensemble disagreemen
+PS> curl -X POST http://localhost:5000/predict?model=random_forest -d @backend/test_payload.json
+{"decision":"APPROVE","decision_reasons":[],"disclaimer":"Research/teaching prototype only. Trained on the synthetic BAF dataset.","drift":{"adaptive_threshold":0.3390764753470697,"age_group":">=50","calibrated_threshold":0.3390764753470697,"fair_mode":false,"original_threshold":0.30622572153472266,"recalibrations":0},"fraud_probability":0.017945129684682405,"model":"random_forest","prediction":"Legitimate","probabilities":[0.9820548703153176,0.017945129684682405],"task":"classification","thresh
+PS> curl http://localhost:4200/api/health  (Angular -> Flask through Docker network)
+{"default_model":"random_forest","features":31,"model_info":{"deep_ensemble":{"label":"Deep Ensemble (5 MLPs)","uncertainty":"deep ensemble"},"logistic_regression":{"label":"Logistic Regression","unce
+PS> docker compose exec backend python -m pytest -q backend/tests
+..................                                                       [100%]
+18 passed, 1 deselected in 4.58s
+
+=== Push Lab 13 images to Docker Hub (amna088) ===
+PS> docker tag fraud-detection-backend:latest amna088/fraud-detection-backend:v1
+PS> docker push --all-tags amna088/fraud-detection-backend
+latest: digest: sha256:9edae1ca01a78607a06a4600530b65e94723f9ba9f79ed91028bfc20db566448 size: 856
+v1: digest: sha256:9edae1ca01a78607a06a4600530b65e94723f9ba9f79ed91028bfc20db566448 size: 856
+PS> docker tag fraud-detection-frontend:latest amna088/fraud-detection-frontend:v1
+PS> docker push --all-tags amna088/fraud-detection-frontend

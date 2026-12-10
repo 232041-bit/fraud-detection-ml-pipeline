@@ -12,5 +12,8 @@ services:
     container_name: hello-frontend
     ports:
       - "4200:4200"
+    environment:
+      # Angular SSR host check: allow the browser host header
+      - NG_ALLOWED_HOSTS=localhost,127.0.0.1
     depends_on:
       - backend

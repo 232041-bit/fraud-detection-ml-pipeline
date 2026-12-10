@@ -14,6 +14,7 @@
 | 5 | Docker Compose | `compose.yaml`: `backend` (5000) + `frontend` (4200), healthcheck, `depends_on: service_healthy` |
 | 6 | Git + GitHub | One root repository, committed and pushed |
 | 7 | GitHub Actions CI | `.github/workflows/docker-build.yml`: builds both images, starts the stack, smoke-tests, runs 18 pytest tests inside the container, builds Lab 11 images. On `main` it also pushes images to GHCR |
+| 0 | Sections 1–9 hello tutorial | [`lab13-hello-fullstack/`](../lab13-hello-fullstack): `ng new frontend`, Flask `app.py` + CORS, both Dockerfiles and `.dockerignore`, `compose.yaml` (`hello-backend`, `hello-frontend`), root `.gitignore`, CI job *Lab 13 hello full-stack*. Evidence: [hello_terminal_log.txt](lab13/local/hello_terminal_log.txt), [hello_01_angular_calls_flask.jpg](lab13/local/hello_01_angular_calls_flask.jpg) |
 | 8 | Verify and report | This file, plus [lab13/terminal_log.txt](lab13/terminal_log.txt) and screenshots in [lab13/](lab13) |
 
 ## Architecture
@@ -53,6 +54,14 @@ docker compose ps
 docker compose down
 ```
 
+## Laptop run and Docker Hub
+
+Run again on the student laptop (Windows 11, Docker Desktop 4.102.0, WSL 2): [fraud_stack_terminal_log.txt](lab13/local/fraud_stack_terminal_log.txt), [dashboard screenshot](lab13/local/fraud_01_dashboard_prediction_from_containers.jpg).
+
+Images published to Docker Hub: https://hub.docker.com/r/amna088/fraud-detection-backend and https://hub.docker.com/r/amna088/fraud-detection-frontend (tags `v1`, `latest`).
+
+One-page submission sheet with every link and the demo commands: [SUBMISSION_LAB11_LAB13.md](SUBMISSION_LAB11_LAB13.md).
+
 ## Verification results
 
 ```
@@ -87,6 +96,8 @@ Drift monitor, month 7 batch               -> drift detected, threshold 33.91 % 
 | `.pkl` files in the repo root are Git LFS pointers | The API uses `backend/models/*.joblib` bundles, which are normal files, so the image needs no LFS |
 | Service name `backend` is not resolvable from the browser | Browser calls `/api` on its own origin; the Angular dev server (inside Docker) proxies to `backend:5000` |
 | Port 5000 already allocated | Lab 11 containers use 5000 too; remove them before `docker compose up` |
+| Hello app: Angular 22 SSR returned 400 `Header "host" ... is not allowed` inside Docker | `allowedHosts` in `angular.json` + `NG_ALLOWED_HOSTS` in `lab13-hello-fullstack/compose.yaml` |
+| Docker Desktop engine never started (beta Docker VMM) | Switched to the WSL 2 engine |
 | Frontend started before Flask finished loading models | Backend `HEALTHCHECK` + `depends_on: condition: service_healthy` |
 
 ## Research-paper subsection (paste and adapt)

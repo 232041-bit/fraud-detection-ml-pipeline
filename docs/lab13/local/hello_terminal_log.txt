@@ -1,0 +1,62 @@
+Lab 13 Sections 5-6 (hello stack) on laptop - Fri Dec 11 00:08:56 PST 2026
+PS> docker compose up --build -d
+#24 exporting layers 41.4s done
+#24 exporting manifest sha256:7a092880299ecff945f8a7f30022cbdbbe4bac63ca591833844dc2ad29fb1423 0.0s done
+#24 exporting config sha256:ce9f690bd4d401f51ddefddd1aab365d600cf10ac73bfb9078c0b129dbb6e655 0.0s done
+#24 exporting attestation manifest sha256:45b9502ea507e7c853cd60da1cb8cc3f36c99e4f39316f7d0d822ce30a2dbf70
+#24 exporting attestation manifest sha256:45b9502ea507e7c853cd60da1cb8cc3f36c99e4f39316f7d0d822ce30a2dbf70 0.0s done
+#24 exporting manifest list sha256:556db334d6e5b3997d69822a990a21f3f7e6af44763ef68c45979c7582a11e84 0.0s done
+#24 naming to docker.io/library/lab13-hello-fullstack-frontend:latest done
+#24 unpacking to docker.io/library/lab13-hello-fullstack-frontend:latest
+#24 unpacking to docker.io/library/lab13-hello-fullstack-frontend:latest 18.1s done
+#24 DONE 59.7s
+
+#25 [frontend] resolving provenance for metadata file
+#25 DONE 0.0s
+ Image lab13-hello-fullstack-backend Built 
+ Image lab13-hello-fullstack-frontend Built 
+ Network lab13-hello-fullstack_default Creating 
+ Network lab13-hello-fullstack_default Created 
+ Container hello-backend Creating 
+ Container hello-backend Created 
+ Container hello-frontend Creating 
+ Container hello-frontend Created 
+ Container hello-backend Starting 
+ Container hello-backend Started 
+ Container hello-frontend Starting 
+ Container hello-frontend Started 
+
+PS> docker compose ps
+NAME             IMAGE                            COMMAND                  SERVICE    CREATED          STATUS          PORTS
+hello-backend    lab13-hello-fullstack-backend    "python app.py"          backend    30 seconds ago   Up 28 seconds   0.0.0.0:5000->5000/tcp, [::]:5000->5000/tcp
+hello-frontend   lab13-hello-fullstack-frontend   "docker-entrypoint.s…"   frontend   29 seconds ago   Up 28 seconds   0.0.0.0:4200->4200/tcp, [::]:4200->4200/tcp
+
+PS> curl http://localhost:5000/api/hello
+{
+  "message": "Hello from Flask Backend!",
+  "status": "success"
+}
+
+PS> curl -I -H 'Origin: http://localhost:4200' http://localhost:5000/api/hello
+Access-Control-Allow-Origin: http://localhost:4200
+PS> curl http://localhost:4200 (title)
+PS> curl http://localhost:4200 (after compile)
+
+PS> docker compose ps   (after SSR allowedHosts fix)
+NAME             IMAGE                                                                     COMMAND                  SERVICE    CREATED          STATUS          PORTS
+hello-backend    sha256:b1a2bb546b9e12d20d746b3d098392766fd634c60558a3fc9c5ca6da9d3dfab1   "python app.py"          backend    12 minutes ago   Up 12 minutes   0.0.0.0:5000->5000/tcp, [::]:5000->5000/tcp
+hello-frontend   lab13-hello-fullstack-frontend                                            "docker-entrypoint.s…"   frontend   4 minutes ago    Up 4 minutes    0.0.0.0:4200->4200/tcp, [::]:4200->4200/tcp
+PS> curl http://localhost:4200
+<title>Frontend</title>
+Browser: clicked 'Connect to Flask Backend' -> 'Hello from Flask Backend!'
+PS> docker compose down
+ Container hello-frontend Stopping 
+ Container hello-frontend Stopped 
+ Container hello-frontend Removing 
+ Container hello-frontend Removed 
+ Container hello-backend Stopping 
+ Container hello-backend Stopped 
+ Container hello-backend Removing 
+ Container hello-backend Removed 
+ Network lab13-hello-fullstack_default Removing 
+ Network lab13-hello-fullstack_default Removed 

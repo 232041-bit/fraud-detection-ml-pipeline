@@ -17,7 +17,8 @@
 | 8 Task C: v1 on 5000 and v2 on 5001 at the same time | Done | `docker ps` in terminal_log.txt |
 | 8 Task D: verify `localhost:5000` and `localhost:5001/info` | Done | [v2_localhost_5001_info.png](lab11/v2_localhost_5001_info.png) |
 | CI: both images also built and tested on GitHub Actions | Done | job *Lab 11 flask-demo v1 and v2* in `.github/workflows/docker-build.yml` |
-| Bonus: push to Docker Hub | Optional, needs your Docker ID | commands below |
+| Bonus: push to Docker Hub | Done: `amna088/flask-demo:v1`, `v2` | https://hub.docker.com/r/amna088/flask-demo |
+| Re-run on own laptop (Docker Desktop 4.102.0, WSL 2) | Done | [lab11/local/terminal_log_laptop.txt](lab11/local/terminal_log_laptop.txt), [04_browser_localhost_5001_info.jpg](lab11/local/04_browser_localhost_5001_info.jpg) |
 
 ## Files (Deliverable 1)
 
@@ -63,11 +64,14 @@ GET http://localhost:5001/info -> {"name":"Amna Arshad","roll_number":"232041","
 |---|---|
 | `Bind for 0.0.0.0:5000 failed: port is already allocated` | The Lab 13 backend also uses port 5000. Run `docker compose down` before Lab 11; the script does this for you. |
 | `429 Too Many Requests` from Docker Hub on a shared network | Anonymous pull limit. `docker login` (free account) raises it, or wait and retry. |
+| Docker Desktop stuck on *Starting the Docker Engine* (engine set to beta Docker VMM) | Switched the VM manager to **WSL 2**; engine started in under a minute |
 
-## Bonus: Docker Hub
+## Bonus: Docker Hub (done)
 
 ```powershell
 docker login
-docker tag flask-demo:v2 <your-docker-id>/flask-demo:v2
-docker push <your-docker-id>/flask-demo:v2
+docker tag flask-demo:v2 amna088/flask-demo:v2
+docker push amna088/flask-demo:v2
 ```
+
+Published: https://hub.docker.com/r/amna088/flask-demo (tags `v1`, `v2`). Anyone can run it with `docker run -d -p 5001:5000 amna088/flask-demo:v2`.

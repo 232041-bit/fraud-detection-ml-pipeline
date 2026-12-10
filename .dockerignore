@@ -1,0 +1,21 @@
+# Build context = repository root (used by backend/Dockerfile).
+# Keep Git metadata, local environments, the frontend and large/raw files out of it.
+.git
+.github
+.venv
+venv
+backend/venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.env
+.env.*
+frontend
+frontend_overlay
+lab11-docker-flask
+docs/*.png
+docs/figures
+FraudDetection_Dataset.csv
+data/FraudDetection_Dataset.csv
+*.pkl
+*.log

@@ -25,9 +25,39 @@
 | Lab 13 exercise (fraud project): Compose up (healthy), ps, images, API, proxy, 18 tests in container, Docker Hub push | [lab13/local/fraud_stack_terminal_log.txt](lab13/local/fraud_stack_terminal_log.txt) |
 | Lab 13 exercise: dashboard prediction served from the containers | [lab13/local/fraud_01_dashboard_prediction_from_containers.jpg](lab13/local/fraud_01_dashboard_prediction_from_containers.jpg) |
 
-## Live demo for the instructor (VS Code → Terminal → New Terminal, in the repo folder)
+## Screenshots
 
-Docker Desktop must show **Engine running** (bottom-left) first.
+**Lab 11, deliverable 4: `http://localhost:5001/info` from container `flask-container-v2`**
+
+![Lab 11 /info](lab11/local/04_browser_localhost_5001_info.jpg)
+
+**Lab 13 Sections 1–9: Angular container calls the Flask container**
+
+![Lab 13 hello](lab13/local/hello_01_angular_calls_flask.jpg)
+
+**Lab 13 exercise: fraud dashboard prediction served from the Docker containers**
+
+![Lab 13 fraud dashboard](lab13/local/fraud_01_dashboard_prediction_from_containers.jpg)
+
+**Earlier screenshots (dashboard on port 4200 in Docker, nginx, v1)**
+
+![Dashboard in Docker](lab13/01_dashboard_docker_4200.png)
+
+![nginx 8080](lab11/nginx_8080.png)
+
+![v1 localhost 5000](lab11/v1_localhost_5000.png)
+
+## Live demo for the instructor
+
+1. Open **Docker Desktop** and wait for **Engine running** (bottom-left).
+2. Open **VS Code → File → Open Folder → `C:\Users\HP\Downloads\DevOps\fraud-detection-ml-pipeline`**, then **Terminal → New Terminal**.
+3. The terminal prompt must end in `fraud-detection-ml-pipeline>`. If it doesn't, run:
+
+```powershell
+cd C:\Users\HP\Downloads\DevOps\fraud-detection-ml-pipeline
+```
+
+`docker compose` reads `compose.yaml` from the **current folder**. Running it anywhere else gives `no configuration file provided: not found`.
 
 **Lab 11**
 ```powershell

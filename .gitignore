@@ -16,12 +16,16 @@ frontend/.angular/
 .DS_Store
 Thumbs.db
 
-# Large raw dataset (163 MB > GitHub 100 MB limit). Small sample CSVs ARE tracked.
-data/FraudDetection_Dataset.csv
-
 # Local logs
 *.log
 
-# Python virtual environments (Lab 13 .gitignore)
 venv/
 backend/venv/
+
+# Locally retrained models
+training/*.joblib
+
+# Angular dependencies and build outputs (examples)
+examples/**/node_modules/
+examples/**/dist/
+examples/**/.angular/

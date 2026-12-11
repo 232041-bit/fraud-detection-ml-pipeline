@@ -1,105 +1,176 @@
-# Bank Account Fraud Detection – ML → Flask → Angular → GitHub CI/CD
+# Bank Account Fraud Detection
 
-Week 6 DevOps lab. A gradient-boosting model (scikit-learn `HistGradientBoostingClassifier` inside a fitted
-`Pipeline`) trained on the Bank Account Fraud (BAF, NeurIPS 2022) base dataset (1,000,000 synthetic applications,
-30 input features). Served by a Flask REST API, used by an Angular form, tested/built by GitHub Actions and the
-static Angular UI deployed on GitHub Pages.
+[![CI](https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/workflows/ci.yml)
+[![Docker Build](https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/workflows/docker-build.yml/badge.svg)](https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/workflows/docker-build.yml)
+[![Docker Hub](https://img.shields.io/badge/Docker%20Hub-amna088-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/u/amna088)
 
-## Problem / task
-Binary classification: `fraud_bool` (1 = fraud). Two fitted scikit-learn Pipelines (imputer + scaler + one-hot, then
-Random Forest or Logistic Regression) are packaged into `backend/models/model_bundle.joblib` (the deep ensemble and MC-dropout network of Novelty 2 are in `backend/models/novelty_bundle.joblib`). The decision threshold of each
-model is set for a 5 % false-positive rate on the unseen months 6-7.
+Fraud detection for bank account opening applications, trained on the **Bank Account Fraud (BAF) dataset** (NeurIPS 2022, 1,000,000 synthetic applications, 31 input features).
+Two scikit-learn models, **Logistic Regression** and **Random Forest**, are served through a **Flask REST API** and used from an **Angular** dashboard. The project extends the baseline with two research contributions: **drift-aware threshold adaptation** and **uncertainty-aware three-way decisions**.
 
-## Model provenance
-Models: `random_forest_fraud_model.pkl`, `logistic_regression_fraud_model.pkl` (trained by the project author with scikit-learn 1.9.1).
-Metrics (months 6-7) are in `docs/model_metrics.json`: recall ≈ 0.46-0.47 at 5 % FPR, ROC-AUC ≈ 0.87, age predictive equality ≈ 0.38-0.40.
-This is a teaching prototype, not a production-fair model.
-
-## Research novelties (v2.0)
-Two contributions extend the baseline. Full method, equations and results are in **[docs/NOVELTIES.md](docs/NOVELTIES.md)**.
-
-| | Novelty 1: Drift-Aware Fraud Detection | Novelty 2: Uncertainty-Aware Fraud Detection |
-|---|---|---|
-| Problem | fixed 5 %-FPR threshold breaks under temporal drift | every case is auto-decided, even when the model is unsure |
-| Method | PSI + KS monitoring of features and score, delayed-label feedback, hybrid quantile recalibration, optional per-age-group (fair) thresholds | deep ensemble, MC dropout, tree disagreement; predictive entropy and mutual information; APPROVE / MANUAL_REVIEW / FLAG_FRAUD |
-| Code | `backend/novelties/drift.py` | `backend/novelties/uncertainty.py` |
-| Key result | mean \|FPR − 5 %\| 2.41 % → 0.77 %; batches within ±1 pp 0 % → 80 %; predictive equality (age) 0.39 → 0.91 | automated errors −41 % (RF), −31 % (MC dropout), −20 % (deep ensemble) with a 4–7 % review rate |
-
-New files:
-- `backend/train_novelties.py` trains the deep ensemble and MC-dropout model, calibrates the policies and saves `backend/models/novelty_bundle.joblib`.
-- `backend/experiments/run_experiments.py` reproduces every table and figure (`docs/novelty_results.json`, `docs/figures/*.png`).
-- `backend/tests/test_novelties.py` unit-tests both modules and the new API.
-- `data/stream_demo.csv` holds 1 500 real BAF rows per month for the live drift demo.
-
-### API (Flask)
-| Endpoint | Purpose |
-|---|---|
-| `POST /predict?model=random_forest\|deep_ensemble\|mc_dropout\|logistic_regression&fair=0\|1` | fraud probability, **decision** (APPROVE / MANUAL_REVIEW / FLAG_FRAUD), **uncertainty** (entropy, mutual information, std) and the **adaptive threshold** used |
-| `POST /drift/batch?model=&fair=` | body `{"records": [...], "labels": [...]}` (labels optional) returns a PSI/KS drift report and recalibrates the threshold when needed |
-| `GET /drift/status?model=` / `POST /drift/reset?model=` | current threshold state and history / restore the calibrated threshold |
-| `GET /drift/demo-batch?month=0..7` | labelled demo batch for the dashboard |
-| `GET /novelty/summary` | compact experiment results |
-
-### Dashboard (Angular)
-Three tabs: **Predict** (decision badge, risk bar with grey zone, uncertainty and threshold cards, fairness toggle),
-**Drift monitor** (stream month-by-month batches, PSI/KS table, threshold timeline) and **Research results**
-(all experiment tables and charts; this tab also works on GitHub Pages).
-
-### Retrain the novelties (optional; artifacts are committed)
-```powershell
-git lfs pull
-python -m pip install -r backend\requirements-research.txt
-python backend\train_novelties.py
-python backend\experiments\run_experiments.py
-```
+![Dashboard](docs/images/dashboard-predict.png)
 
 ## Features
-31 raw inputs (26 numeric incl. `month`, 5 categorical: payment_type, employment_status, housing_status, source, device_os).
-See `frontend/src/app/feature-schema.ts`.
 
-## Versions
-Python 3.12, Node.js LTS (24), Angular CLI (latest). scikit-learn is pinned to 1.9.1 (the version the models were saved with).
+- **Two baseline models**: Logistic Regression and Random Forest in fitted scikit-learn pipelines (imputation, scaling, one-hot encoding), each with its decision threshold set for a 5 % false-positive rate.
+- **Drift-aware detection**: PSI and KS monitoring of the input features and the model score, delayed-label feedback, quantile recalibration of the threshold, and optional per-age-group (fair) thresholds.
+- **Uncertainty-aware decisions**: deep ensemble, MC dropout and tree disagreement give predictive entropy and mutual information. Each case gets **APPROVE**, **MANUAL_REVIEW** or **FLAG_FRAUD**.
+- **REST API** with prediction, drift-monitoring and experiment-summary endpoints.
+- **Angular dashboard** with three tabs: Predict, Drift monitor and Research results.
+- **Docker and Docker Compose** for one-command startup, and **GitHub Actions** for tests and image builds.
 
-## Install
+## Results
+
+Evaluated on the unseen months 6–7 of BAF.
+
+| Model | ROC-AUC | Recall at 5 % FPR | Predictive equality (age) |
+|---|---|---|---|
+| Random Forest | 0.870 | 0.468 | 0.378 |
+| Logistic Regression | 0.865 | 0.462 | 0.397 |
+
+| Contribution | Result |
+|---|---|
+| Drift-aware threshold | mean \|FPR − 5 %\| 2.41 % → 0.77 %; batches within ±1 pp 0 % → 80 %; predictive equality (age) 0.39 → 0.91 |
+| Uncertainty-aware decisions | automated errors −41 % (Random Forest), −31 % (MC dropout), −20 % (deep ensemble) at a 4–7 % review rate |
+
+Method, equations and full tables: **[docs/novelties.md](docs/novelties.md)**.
+
+## Architecture
+
+```
+ Browser ──► Angular dashboard (:4200) ──/api/*──► Flask API (:5000) ──► model_bundle.joblib    (LR, RF)
+                                                                    └─► novelty_bundle.joblib  (deep ensemble, MC dropout)
+```
+
+In development and in Docker, the Angular dev server proxies `/api/*` to Flask (`proxy.conf.json` locally, `proxy.docker.json` in Compose, where the target is the `backend` service).
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Machine learning | Python 3.12, scikit-learn 1.9.1, pandas, NumPy |
+| Backend | Flask 3.1, Flask-CORS |
+| Frontend | Angular 22, TypeScript |
+| Containers | Docker, Docker Compose |
+| CI | GitHub Actions |
+
+## Project structure
+
+```
+├── backend/                 Flask API, novelty modules, trained model bundles, tests
+│   ├── app.py
+│   ├── novelties/           drift.py, uncertainty.py
+│   ├── models/              model_bundle.joblib, novelty_bundle.joblib, *.pkl
+│   ├── experiments/         run_experiments.py (reproduces all tables and figures)
+│   └── tests/
+├── frontend/                Angular dashboard
+├── training/                baseline training scripts (Logistic Regression, Random Forest)
+├── data/                    BAF dataset (Git LFS) and small sample files
+├── docs/                    method write-up, metrics, figures, screenshots, reports
+├── examples/                standalone Docker examples (Flask demo, Angular + Flask starter)
+├── scripts/                 helper scripts
+├── compose.yaml
+└── .github/workflows/       ci.yml, docker-build.yml, pages.yml
+```
+
+## Getting started
+
+### Option 1: Docker (recommended)
+
+```powershell
+docker compose up --build -d
+docker compose ps
+```
+
+| Service | URL |
+|---|---|
+| Dashboard | http://localhost:4200 |
+| API | http://localhost:5000/health |
+
+Stop and remove the containers with `docker compose down`, or add `--rmi all` to also remove the images.
+
+Prebuilt images are on Docker Hub: [`amna088/fraud-detection-backend`](https://hub.docker.com/r/amna088/fraud-detection-backend) and [`amna088/fraud-detection-frontend`](https://hub.docker.com/r/amna088/fraud-detection-frontend).
+
+### Option 2: Run locally
+
+Requires Python 3.12 and Node.js 24.
+
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
 python -m pip install -r backend\requirements.txt
-python backend\package_existing.py
-npm install -g @angular/cli
-.\setup_frontend.ps1        # only if frontend\ does not exist yet
+python backend\app.py
 ```
 
-## Run locally
-Terminal 1 (Flask):  `python backend\app.py`  → http://127.0.0.1:5000/health
-Terminal 2 (Angular): `cd frontend ; ng serve --open --proxy-config proxy.conf.json` → http://localhost:4200
+In a second terminal:
+
+```powershell
+cd frontend
+npm ci
+npx ng serve --proxy-config proxy.conf.json
+```
+
+Then open http://localhost:4200.
+
+## API
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | Service status, loaded models and feature count |
+| POST | `/predict?model=random_forest\|logistic_regression\|deep_ensemble\|mc_dropout&fair=0\|1` | Fraud probability, decision, uncertainty and the adaptive threshold used |
+| POST | `/drift/batch?model=&fair=` | Body `{"records": [...], "labels": [...]}`. Returns a PSI/KS drift report and recalibrates the threshold when needed |
+| GET | `/drift/status?model=` | Current threshold state and history |
+| POST | `/drift/reset?model=` | Restore the calibrated threshold |
+| GET | `/drift/demo-batch?month=0..7` | Labelled demo batch for the dashboard |
+| GET | `/novelty/summary` | Compact experiment results |
+
+Example:
+
+```powershell
+Invoke-RestMethod -Method Post -ContentType "application/json" -InFile backend\test_payload.json "http://localhost:5000/predict?model=random_forest"
+```
 
 ## Tests
+
 ```powershell
-python backend\test_pipeline.py
 python -m pytest -q backend\tests
 cd frontend ; npm run build
 ```
 
-## Run with Docker (Lab 11 + Lab 13)
-[![Full Stack Docker Build](https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/workflows/docker-build.yml/badge.svg)](https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/workflows/docker-build.yml)
+## Retraining
+
+The trained artifacts are committed. To reproduce them:
 
 ```powershell
-docker compose up --build     # Angular http://localhost:4200 , Flask http://localhost:5000/health
-docker compose ps
-docker compose down
+git lfs pull                                          # downloads data/FraudDetection_Dataset.csv
+python training\train_random_forest.py
+python training\train_logistic_regression.py
+python -m pip install -r backend\requirements-research.txt
+python backend\train_novelties.py
+python backend\experiments\run_experiments.py         # docs/novelty_results.json, docs/figures/
 ```
-- `compose.yaml` starts `backend` (Flask + models, `backend/Dockerfile`) and `frontend` (Angular, `frontend/Dockerfile`).
-- CI: `.github/workflows/docker-build.yml` builds both images, starts the stack, smoke-tests it and runs the tests inside the container.
-- Lab 13 report: **[docs/LAB13_REPORT.md](docs/LAB13_REPORT.md)** · Lab 11 (Flask `flask-demo:v1/v2`, `/info`): **[docs/LAB11_REPORT.md](docs/LAB11_REPORT.md)**
 
-## Links
-- Repository: https://github.com/232041-bit/fraud-detection-ml-pipeline
-- GitHub Pages: https://232041-bit.github.io/fraud-detection-ml-pipeline/
+## CI/CD
 
-## Deployment limitation
-GitHub Pages hosts **only the static Angular UI**. Flask and the model run locally; the prediction button is disabled on Pages.
+| Workflow | What it does |
+|---|---|
+| [`ci.yml`](.github/workflows/ci.yml) | Backend tests (pytest) and the Angular production build |
+| [`docker-build.yml`](.github/workflows/docker-build.yml) | Builds both images, starts the Compose stack, smoke-tests the API and the proxy, runs the tests inside the container, builds the examples, and publishes images to GHCR on `main` |
+| [`pages.yml`](.github/workflows/pages.yml) | Deploys the static dashboard to GitHub Pages |
+
+## Documentation
+
+- [docs/novelties.md](docs/novelties.md): research contributions, method and results
+- [docs/reports/](docs/reports/): containerization and deployment reports with verification evidence
+- [examples/](examples/): standalone Docker examples
+
+## Live demo
+
+The static dashboard is on **[GitHub Pages](https://232041-bit.github.io/fraud-detection-ml-pipeline/)**. Only the Research results tab works there, because the prediction API is not publicly hosted.
 
 ## Disclaimer
-Research/teaching prototype trained on synthetic data. Not for real financial decisions.
+
+Research prototype trained on synthetic data. Not intended for real financial decisions.
+
+## Author
+
+**Amna Arshad**, BS Software Engineering, Air University

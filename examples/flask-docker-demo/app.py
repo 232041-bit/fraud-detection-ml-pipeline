@@ -1,4 +1,4 @@
-"""Lab 11 graded exercise - Flask microservice (image flask-demo:v2)."""
+"""Minimal Flask microservice packaged as a Docker image (flask-demo:v2)."""
 from flask import Flask, jsonify
 
 app = Flask(__name__)
@@ -21,7 +21,7 @@ def info():
         'university': 'Air University',
         'program': 'BSSE',
         'section': 'BSSE Fall 2023 - Semester VII',
-        'course': 'DevOps (Fall 2026) - Lab 11',
+        'course': 'DevOps (Fall 2026)',
         'research_project_title': (
             'Drift-Aware and Uncertainty-Aware Bank Account Fraud Detection '
             'with Logistic Regression and Random Forest'

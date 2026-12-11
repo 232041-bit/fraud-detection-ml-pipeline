@@ -1,41 +1,43 @@
-# Lab 11: Introduction to Docker & Containerization
+# Docker Fundamentals: Containerizing a Flask Microservice
 
-**Student:** Amna Arshad (232041), BSSE Fall 2023, Semester VII · **Course:** DevOps (Fall 2026)
-**Repository:** https://github.com/232041-bit/fraud-detection-ml-pipeline · **Folder:** [`lab11-docker-flask/`](../lab11-docker-flask)
+> Coursework: DevOps (Fall 2026), Lab 11
+
+**Author:** Amna Arshad (232041)
+**Repository:** https://github.com/232041-bit/fraud-detection-ml-pipeline · **Folder:** [`examples/flask-docker-demo/`](../../examples/flask-docker-demo)
 
 ## Task status
 
-| Lab task | Status | Evidence |
+| Task | Status | Evidence |
 |---|---|---|
-| 5.1 `docker --version`, `docker ps` | Done | [terminal_log.txt](lab11/terminal_log.txt) |
+| 5.1 `docker --version`, `docker ps` | Done | [terminal-log.txt](docker-fundamentals/terminal-log.txt) |
 | 6.1 `docker run hello-world` | Done | terminal_log.txt |
-| 6.2 NGINX `-p 8080:80`, `docker ps`, `docker logs` | Done | [nginx_8080.png](lab11/nginx_8080.png), terminal_log.txt |
+| 6.2 NGINX `-p 8080:80`, `docker ps`, `docker logs` | Done | [nginx-localhost-8080.png](docker-fundamentals/nginx-localhost-8080.png), terminal_log.txt |
 | 6.3 stop / `ps -a` / rm / images | Done | terminal_log.txt |
-| 7.1–7.3 `app.py`, `requirements.txt`, `Dockerfile`; build `flask-demo:v1`, run on 5000 | Done | [v1_localhost_5000.png](lab11/v1_localhost_5000.png) |
-| 8 Task A: `/info` endpoint (name, roll no., section, research title) | Done | [`lab11-docker-flask/app.py`](../lab11-docker-flask/app.py) |
+| 7.1–7.3 `app.py`, `requirements.txt`, `Dockerfile`; build `flask-demo:v1`, run on 5000 | Done | [v1-localhost-5000.png](docker-fundamentals/v1-localhost-5000.png) |
+| 8 Task A: `/info` endpoint (name, roll no., section, research title) | Done | [`examples/flask-docker-demo/app.py`](../../examples/flask-docker-demo/app.py) |
 | 8 Task B: rebuild as `flask-demo:v2` (pip layer `CACHED`) | Done | terminal_log.txt (`#6 CACHED` on the `RUN pip install` step) |
 | 8 Task C: v1 on 5000 and v2 on 5001 at the same time | Done | `docker ps` in terminal_log.txt |
-| 8 Task D: verify `localhost:5000` and `localhost:5001/info` | Done | [v2_localhost_5001_info.png](lab11/v2_localhost_5001_info.png) |
+| 8 Task D: verify `localhost:5000` and `localhost:5001/info` | Done | [v2-localhost-5001-info.png](docker-fundamentals/v2-localhost-5001-info.png) |
 | CI: both images also built and tested on GitHub Actions | Done | job *Lab 11 flask-demo v1 and v2* in `.github/workflows/docker-build.yml` |
 | Bonus: push to Docker Hub | Done: `amna088/flask-demo:v1`, `v2` | https://hub.docker.com/r/amna088/flask-demo |
-| Re-run on own laptop (Docker Desktop 4.102.0, WSL 2) | Done | [lab11/local/terminal_log_laptop.txt](lab11/local/terminal_log_laptop.txt), [04_browser_localhost_5001_info.jpg](lab11/local/04_browser_localhost_5001_info.jpg) |
+| Re-run on own laptop (Docker Desktop 4.102.0, WSL 2) | Done | [docker-fundamentals/laptop-run/terminal-log.txt](docker-fundamentals/laptop-run/terminal-log.txt), [browser-localhost-5001-info.jpg](docker-fundamentals/laptop-run/browser-localhost-5001-info.jpg) |
 
 ## Files (Deliverable 1)
 
 ```
-lab11-docker-flask/
+examples/flask-docker-demo/
 ├── app.py             # final v2 app with /info
 ├── requirements.txt   # flask==3.0.3
 ├── Dockerfile         # python:3.11-slim, WORKDIR, requirements first, EXPOSE 5000, CMD
 ├── .dockerignore
-├── run_lab11.ps1      # runs every lab command on Windows
+├── run-demo.ps1      # runs every lab command on Windows
 └── v1/                # Section 7 app (no /info), built as flask-demo:v1
 ```
 
 ## Re-run on your laptop (for the screenshots)
 
 ```powershell
-.\lab11-docker-flask\run_lab11.ps1
+.\examples/flask-docker-demo\run-demo.ps1
 ```
 
 Screenshots to take (Deliverables 2–4): the `docker --version` + `docker ps` output showing **flask-container-v1** and **flask-container-v2**; `docker images flask-demo` showing **v1** and **v2** with sizes; the browser at **http://localhost:5001/info** with the URL bar visible.

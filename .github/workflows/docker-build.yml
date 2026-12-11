@@ -1,12 +1,11 @@
-name: Full Stack Docker Build
+name: Docker Build
 
-# Lab 13, Section 9: on every push / pull request, check out the repository on a
-# GitHub-hosted runner, build both Docker images, start the stack and verify it.
+# On every push / pull request: build the Docker images on a clean runner,
+# start the stack, smoke-test it and run the backend tests inside the container.
 on:
   push:
     branches:
       - main
-      - 'claude/**'
   pull_request:
     branches:
       - main
@@ -64,15 +63,15 @@ jobs:
         if: always()
         run: docker compose down
 
-  lab11-flask-demo:
-    name: Lab 11 flask-demo v1 and v2
+  flask-docker-demo:
+    name: Example - Flask Docker demo (v1, v2)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Build v1 and v2
         run: |
-          docker build -t flask-demo:v1 lab11-docker-flask/v1
-          docker build -t flask-demo:v2 lab11-docker-flask
+          docker build -t flask-demo:v1 examples/flask-docker-demo/v1
+          docker build -t flask-demo:v2 examples/flask-docker-demo
           docker images flask-demo
       - name: Run both containers side by side (5000 and 5001)
         run: |
@@ -86,17 +85,17 @@ jobs:
           curl -fsS http://localhost:5001/info | tee info.json ; echo
           grep -q '"roll_number"' info.json
 
-  lab13-hello:
-    name: Lab 13 hello full-stack (Sections 1-9)
+  angular-flask-starter:
+    name: Example - Angular + Flask starter
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: lab13-hello-fullstack
+        working-directory: examples/angular-flask-starter
     steps:
       - uses: actions/checkout@v4
       - name: Build Docker images
         run: docker compose build
-      - name: Start hello-backend and hello-frontend
+      - name: Start backend and frontend
         run: docker compose up -d
       - name: Verify both services
         run: |
@@ -118,7 +117,7 @@ jobs:
     needs: docker-build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # Optional extra (not required by Lab 13): never mark the build red because of the registry.
+    # Registry publishing is optional: a registry outage never fails the build.
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4

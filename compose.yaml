@@ -1,4 +1,4 @@
-# Lab 13 - run the full fraud-detection stack with one command:
+# Fraud-detection stack (Flask API + Angular dashboard):
 #   docker compose up --build
 # Frontend: http://localhost:4200    Backend API: http://localhost:5000/health
 services:

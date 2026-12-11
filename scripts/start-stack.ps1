@@ -1,15 +1,14 @@
-# Lab 13 - build and run the full fraud-detection stack with Docker Compose (Windows PowerShell).
-# Usage (from the repository root, Docker Desktop running):  .\run_lab13.ps1
+# Build and start the fraud-detection stack with Docker Compose (Windows PowerShell).
+# Usage (from the repository root, Docker Desktop running):  .\scripts\start-stack.ps1
 $ErrorActionPreference = "Continue"
-Set-Location $PSScriptRoot
+Set-Location (Split-Path $PSScriptRoot)
 
-# Lab 11 containers also use port 5000 - remove them first
+# The Flask demo containers also use port 5000 - remove them first
 docker rm -f flask-container-v1 flask-container-v2 2>$null
 
 Write-Host "`n=== Build both images and start the stack ===" -ForegroundColor Cyan
 docker compose up -d --build --wait
 
-Write-Host "`n=== SCREENSHOT: docker compose ps ===" -ForegroundColor Yellow
 docker compose ps
 docker images "fraud-detection-*"
 
@@ -20,5 +19,5 @@ Invoke-RestMethod -Method Post -ContentType "application/json" `
   Select-Object model, prediction, decision, fraud_probability
 
 Start-Process "http://localhost:4200"
-Write-Host "`nDashboard: http://localhost:4200  (click 'Fraud sample' then 'Run local prediction')"
+Write-Host "`nDashboard: http://localhost:4200"
 Write-Host "Logs:  docker compose logs -f      Stop:  docker compose down"

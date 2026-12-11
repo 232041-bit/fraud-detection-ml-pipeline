@@ -1,4 +1,4 @@
-# Angular 22 dashboard (Lab 13) - runs the Angular dev server inside the container
+# Angular 22 dashboard - runs the Angular dev server inside the container
 FROM node:26-alpine
 
 WORKDIR /app

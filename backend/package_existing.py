@@ -1,4 +1,4 @@
-r"""Lab Manual 4.3: package YOUR two existing fitted pipelines into one bundle.
+r"""Package the two fitted scikit-learn pipelines into one model bundle.
 Run from project root:  python backend\package_existing.py
 """
 from pathlib import Path

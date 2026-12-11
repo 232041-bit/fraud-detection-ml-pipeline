@@ -1,4 +1,4 @@
-# Lab 13 Sections 1-9: "hello" full-stack tutorial (Angular + Flask)
+# Minimal Angular + Flask starter connected through a REST API
 # Run from this folder:  docker compose up --build
 services:
   backend:

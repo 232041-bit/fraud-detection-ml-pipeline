@@ -11,11 +11,11 @@ backend/venv
 .env
 .env.*
 frontend
-frontend_overlay
-lab11-docker-flask
+examples
+training
+scripts
 docs/*.png
 docs/figures
-FraudDetection_Dataset.csv
 data/FraudDetection_Dataset.csv
 *.pkl
 *.log

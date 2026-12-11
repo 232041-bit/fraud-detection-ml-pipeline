@@ -1,7 +1,8 @@
-# Fraud detection baseline model for FraudDetection_Dataset.csv
-# Run from the folder containing this script and the CSV file.
+# Baseline Logistic Regression fraud-detection model trained on the BAF dataset.
+# Usage: python training/train_logistic_regression.py   (needs data/FraudDetection_Dataset.csv, git lfs pull)
 
 import time
+from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
@@ -16,7 +17,8 @@ from sklearn.metrics import (
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 
-DATA_FILE = "FraudDetection_Dataset.csv"
+ROOT = Path(__file__).resolve().parents[1]
+DATA_FILE = ROOT / "data" / "FraudDetection_Dataset.csv"
 TARGET = "fraud_bool"
 
 print("Loading dataset...")
@@ -58,7 +60,7 @@ preprocessor = ColumnTransformer([
     ("categorical", categorical_pipe, cat_cols),
 ])
 
-MODEL_FILE = "logistic_regression_fraud_model.joblib"
+MODEL_FILE = ROOT / "training" / "logistic_regression_fraud_model.joblib"
 
 # Fraud detection is binary CLASSIFICATION (fraud_bool = 0 or 1), not regression.
 model = Pipeline([

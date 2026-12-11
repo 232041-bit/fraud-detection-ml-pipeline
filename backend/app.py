@@ -70,7 +70,7 @@ DRIFT_LOG: dict[str, list] = {m: [] for m in ALL_MODELS}
 DECISION_LABEL = {0: "APPROVE", 1: "MANUAL_REVIEW", 2: "FLAG_FRAUD"}
 
 app = Flask(__name__)
-# Allow the Angular development origin to call this API directly (Lab 13, Section 4).
+# Allow the Angular development origin to call this API directly.
 # The dashboard normally goes through the Angular proxy (/api -> backend:5000).
 CORS(app, origins=["http://localhost:4200", "http://127.0.0.1:4200"])
 

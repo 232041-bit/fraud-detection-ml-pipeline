@@ -1,4 +1,4 @@
-# Flask + scikit-learn fraud-detection API (Lab 13)
+# Flask + scikit-learn fraud-detection API
 # Build context is the REPOSITORY ROOT (see compose.yaml) because the API also
 # reads data/stream_demo.csv and docs/novelty_summary.json.
 #

@@ -18,7 +18,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA_FILE = ROOT / "data" / "FraudDetection_Dataset.csv"
+DATA_FILE = ROOT / "dataset" / "FraudDetection_Dataset.csv"
 TARGET = "fraud_bool"
 
 print("Loading dataset...")

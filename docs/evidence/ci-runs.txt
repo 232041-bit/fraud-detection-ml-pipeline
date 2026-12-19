@@ -1,0 +1,31 @@
+# GitHub Actions runs (from the public GitHub API), capstone commits
+workflow                                           branch                 commit   result     secs  url
+Paper (LaTeX build)                                feature/php-backend    29e7f72  success     117  https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/runs/50506372068
+    job: latex -> success
+Backend CI (PHP)                                   develop                73b2e82  success      55  https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/runs/50505508953
+    job: Composer, php -l, PHPStan, PHPUnit -> success
+    job: Docker image build -> success
+Integration & E2E (Docker Compose quality gate)    develop                73b2e82  success     125  https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/runs/50505508887
+    job: Compose up + E2E tests + Ansible -> success
+    job: Deploy to AWS EC2 (only after E2E passes) -> skipped
+Backend CI (PHP)                                   feature/php-backend    73b2e82  success      60  https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/runs/50505492406
+    job: Composer, php -l, PHPStan, PHPUnit -> success
+    job: Docker image build -> success
+Integration & E2E (Docker Compose quality gate)    develop                21a8cc9  success     109  https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/runs/50504872782
+    job: Compose up + E2E tests + Ansible -> success
+    job: Deploy to AWS EC2 (only after E2E passes) -> skipped
+Frontend CI (Angular)                              feature/php-backend    21a8cc9  success     119  https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/runs/50504321016
+    job: npm ci, ESLint, type check, unit tests, production build -> success
+    job: Docker image build -> success
+Backend CI (PHP)                                   feature/php-backend    21a8cc9  failure      16  https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/runs/50504320934
+    job: Composer, php -l, PHPStan, PHPUnit -> failure
+        failed step: Validate composer.json
+    job: Docker image build -> skipped
+Full Stack Docker Build                            main                   74ac63a  success     151  https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/runs/48630511318
+    job: Lab 11 flask-demo v1 and v2 -> success
+    job: Build Angular and Flask -> success
+    job: Lab 13 hello full-stack (Sections 1-9) -> success
+    job: Push images to GitHub Container Registry -> success
+Full-stack CI                                      main                   74ac63a  success      34  https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/runs/48630511317
+    job: frontend -> success
+    job: backend -> success

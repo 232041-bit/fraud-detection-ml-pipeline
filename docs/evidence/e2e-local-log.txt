@@ -1,0 +1,55 @@
+# scripts/e2e-smoke.sh against the Compose stack on the laptop (Windows 11, Docker Desktop 4.102.0, WSL 2)
+# docker run --network fraudnet alpine:3.22 ... BASE_URL=http://fraud-frontend API_URL=http://fraud-backend-php:8080 bash scripts/e2e-smoke.sh
+# 2026-12-19
+
+$ docker compose ps
+NAME                SERVICE       STATUS                    PORTS
+fraud-backend-php   backend-php   Up 16 seconds (healthy)   0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+fraud-frontend      frontend      Up 11 seconds (healthy)   0.0.0.0:80->80/tcp, [::]:80->80/tcp
+fraud-ml-service    ml-service    Up 22 seconds (healthy)   5000/tcp
+
+== E2E against http://fraud-frontend (UI + /api proxy) and http://fraud-backend-php:8080 (PHP API direct)
+  PASS  Angular UI served by nginx (HTTP 200)
+  PASS  index.html contains <app-root>
+  PASS  health status ok (php 8.3.38)
+  PASS  PHP -> ml-service reachable over Docker network
+  PASS  CORS preflight allows http://localhost:4200
+  PASS  register e2e_2604515447 (HTTP 201)
+  PASS  login (HTTP 200)
+  PASS  login with wrong password rejected (HTTP 401)
+  PASS  model catalog lists 4 models
+  PASS  catalog detail (HTTP 200)
+  PASS  predict random_forest (HTTP 200)
+  PASS    random_forest -> APPROVE, p=0.018, record #1
+  PASS  predict logistic_regression (HTTP 200)
+  PASS    logistic_regression -> APPROVE, p=0, record #2
+  PASS  predict deep_ensemble (HTTP 200)
+  PASS    deep_ensemble -> APPROVE, p=0.015, record #3
+  PASS  predict mc_dropout (HTTP 200)
+  PASS    mc_dropout -> APPROVE, p=0.022, record #4
+  PASS  schema validation rejects incomplete input (HTTP 400)
+  PASS  records list has the 4 submitted results
+  PASS  record detail stores input + model result
+  PASS  update record status (HTTP 200)
+  PASS  records require auth (HTTP 401)
+  PASS  research: drift demo batch via PHP (HTTP 200)
+  PASS  research: drift-aware threshold update (Novelty 1) (HTTP 200)
+  PASS    drift_detected=true, threshold 0.3390764753470697 -> 0.2467688580799423
+  PASS  drift reset
+  PASS  logout (HTTP 200)
+== 28 E2E assertions passed
+
+# backend-php (composer:2 image, PHP 8.5 CLI)
+$ composer lint            -> No syntax errors detected (all files)
+$ vendor/bin/phpstan analyse   -> [OK] No errors   (level 6)
+$ vendor/bin/phpunit --testsuite unit,integration
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+.................                                                 17 / 17 (100%)
+OK (17 tests, 64 assertions)
+
+# frontend
+$ npm run lint             -> 0 errors (7 warnings: no-explicit-any)
+$ npx ng test --watch=false
+ Test Files  3 passed (3)
+      Tests  8 passed (8)
+$ npx ng build             -> main 337.67 kB, styles 11.51 kB, initial total 349.18 kB

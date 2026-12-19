@@ -1,0 +1,87 @@
+# Pipeline 1: independent PHP backend CI (runs ONLY when backend-php/ changes)
+name: Backend CI (PHP)
+
+on:
+  push:
+    branches: [main, develop, 'feature/**']
+    paths:
+      - 'backend-php/**'
+      - '.github/workflows/backend-ci.yml'
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'backend-php/**'
+      - '.github/workflows/backend-ci.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: backend-php
+
+jobs:
+  php:
+    name: Composer, php -l, PHPStan, PHPUnit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, curl, json
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: backend-php/vendor
+          key: composer-${{ runner.os }}-${{ hashFiles('backend-php/composer.lock') }}
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Syntax check (php -l)
+        run: find src public tests -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Static analysis (PHPStan level 6)
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=512M --error-format=github
+
+      - name: Unit + integration tests (PHPUnit)
+        run: vendor/bin/phpunit --testsuite unit,integration --log-junit var/junit.xml --testdox
+
+      - name: Build production package
+        run: |
+          composer install --no-dev --no-interaction --optimize-autoloader
+          mkdir -p ../dist
+          tar -czf ../dist/backend-php-${{ github.sha }}.tar.gz composer.json composer.lock config public src vendor
+
+      - name: Archive build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-php-build
+          path: |
+            dist/backend-php-*.tar.gz
+            backend-php/var/junit.xml
+          if-no-files-found: warn
+
+  docker:
+    name: Docker image build
+    needs: php
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend-php image (v1.0.0 + latest)
+        working-directory: .
+        run: |
+          docker build -t fraud-backend-php:v1.0.0 -t fraud-backend-php:latest backend-php
+          docker images fraud-backend-php

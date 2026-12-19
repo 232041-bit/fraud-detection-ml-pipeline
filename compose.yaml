@@ -1,29 +1,68 @@
-# Fraud-detection stack (Flask API + Angular dashboard):
-#   docker compose up --build
-# Frontend: http://localhost:4200    Backend API: http://localhost:5000/health
+# Fraud-detection platform: Angular (nginx) -> PHP API -> Python/Flask ML research service
+#   cp .env.example .env
+#   docker compose up -d --build
+# UI: http://localhost   PHP API: http://localhost:8080/api/health   (ml-service is internal only)
+name: fraud-platform
+
+x-labels: &labels
+  org.opencontainers.image.source: https://github.com/232041-bit/fraud-detection-ml-pipeline
+
 services:
-  backend:
+  ml-service:
     build:
       context: .
-      dockerfile: backend/Dockerfile
-      labels:
-        org.opencontainers.image.source: https://github.com/232041-bit/fraud-detection-ml-pipeline
-    image: fraud-detection-backend:latest
-    container_name: fraud-backend
+      dockerfile: ml-service/Dockerfile
+      labels: *labels
+    image: ${IMAGE_NAMESPACE:-amna088}/fraud-ml-service:${IMAGE_TAG:-v1.0.0}
+    container_name: fraud-ml-service
+    environment:
+      FLASK_HOST: 0.0.0.0
+      FLASK_PORT: "5000"
+      MODEL_DIR: ${MODEL_DIR:-/app/ml-service/models}
+    expose:
+      - "5000"
+    networks: [fraudnet]
+    restart: unless-stopped
+
+  backend-php:
+    build:
+      context: ./backend-php
+      labels: *labels
+    image: ${IMAGE_NAMESPACE:-amna088}/fraud-backend-php:${IMAGE_TAG:-v1.0.0}
+    container_name: fraud-backend-php
+    env_file: .env
+    environment:
+      ML_SERVICE_URL: ${ML_SERVICE_URL:-http://ml-service:5000}
     ports:
-      - "5000:5000"
+      - "${BACKEND_PORT:-8080}:8080"
+    volumes:
+      - php-data:/var/www/data
+    networks: [fraudnet]
+    depends_on:
+      ml-service:
+        condition: service_healthy
     restart: unless-stopped
 
   frontend:
     build:
       context: ./frontend
-      labels:
-        org.opencontainers.image.source: https://github.com/232041-bit/fraud-detection-ml-pipeline
-    image: fraud-detection-frontend:latest
+      labels: *labels
+    image: ${IMAGE_NAMESPACE:-amna088}/fraud-frontend:${IMAGE_TAG:-v1.0.0}
     container_name: fraud-frontend
+    environment:
+      BACKEND_URL: http://backend-php:8080
     ports:
-      - "4200:4200"
+      - "${FRONTEND_PORT:-80}:80"
+    networks: [fraudnet]
     depends_on:
-      backend:
+      backend-php:
         condition: service_healthy
     restart: unless-stopped
+
+networks:
+  fraudnet:
+    name: fraudnet
+    driver: bridge
+
+volumes:
+  php-data:

@@ -1,5 +1,5 @@
 # Baseline Random Forest fraud-detection model trained on the BAF dataset.
-# Usage: python training/train_random_forest.py   (needs data/FraudDetection_Dataset.csv, git lfs pull)
+# Usage: python training/train_random_forest.py   (needs dataset/FraudDetection_Dataset.csv, git lfs pull)
 
 import time
 from pathlib import Path

@@ -1,0 +1,34 @@
+{
+    "name": "amna-arshad/fraud-detection-backend-php",
+    "description": "PHP REST backend for the BAF fraud-detection platform: users/sessions, model catalog, prediction records and orchestration of the Python ML service.",
+    "type": "project",
+    "license": "MIT",
+    "version": "1.0.0",
+    "require": {
+        "php": ">=8.2",
+        "ext-curl": "*",
+        "ext-json": "*",
+        "ext-pdo": "*",
+        "ext-pdo_sqlite": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.5",
+        "phpstan/phpstan": "^2.1"
+    },
+    "autoload": {
+        "psr-4": { "App\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "Tests\\": "tests/" }
+    },
+    "scripts": {
+        "lint": "find src public tests -name '*.php' -print0 | xargs -0 -n1 php -l",
+        "stan": "phpstan analyse --no-progress --memory-limit=512M",
+        "test": "phpunit --testsuite unit,integration",
+        "e2e": "phpunit --testsuite e2e"
+    },
+    "config": {
+        "sort-packages": true,
+        "optimize-autoloader": true
+    }
+}

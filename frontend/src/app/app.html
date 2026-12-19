@@ -1,19 +1,32 @@
-﻿<main class="shell">
+<main class="shell">
   <header>
     <h1>Bank Account Fraud Detection Dashboard</h1>
     <p>Teaching prototype on the BAF dataset •
       <strong>Novelty 1:</strong> drift-aware 5%-FPR threshold •
       <strong>Novelty 2:</strong> uncertainty-aware three-way decisions</p>
+    <div class="topbar">
+      <span class="pill" [class.ok]="health()?.status === 'ok'">
+        PHP API {{ health() ? 'v' + health()?.version + ' • PHP ' + health()?.php_version : 'offline' }}
+        • ML service {{ health()?.ml_service?.status ?? '–' }}</span>
+      @if (backend.user(); as u) {
+        <span class="pill ok">Signed in: <strong>{{ u.username }}</strong></span>
+        <button type="button" class="secondary small" (click)="logout()">Log out</button>
+      } @else {
+        <button type="button" class="secondary small" (click)="openTab('records')">Log in / Register</button>
+      }
+    </div>
     <nav class="tabs" role="tablist">
-      <button type="button" role="tab" [class.active]="tab() === 'predict'" (click)="tab.set('predict')">Predict</button>
-      <button type="button" role="tab" [class.active]="tab() === 'drift'" (click)="tab.set('drift')">Drift monitor</button>
-      <button type="button" role="tab" [class.active]="tab() === 'research'" (click)="tab.set('research')">Research results</button>
+      <button type="button" role="tab" [class.active]="tab() === 'predict'" (click)="openTab('predict')">Predict</button>
+      <button type="button" role="tab" [class.active]="tab() === 'records'" (click)="openTab('records')">My records</button>
+      <button type="button" role="tab" [class.active]="tab() === 'models'" (click)="openTab('models')">Model catalog</button>
+      <button type="button" role="tab" [class.active]="tab() === 'drift'" (click)="openTab('drift')">Drift monitor</button>
+      <button type="button" role="tab" [class.active]="tab() === 'research'" (click)="openTab('research')">Research results</button>
     </nav>
   </header>
 
   @if (deployedStatic) {
     <aside class="notice">Static GitHub Pages demonstration. Live predictions and the drift monitor
-      need Flask + Angular running locally; the <em>Research results</em> tab works here.</aside>
+      need the PHP API + ML service (Docker Compose or AWS EC2); the <em>Research results</em> tab works here.</aside>
   }
 
   <!-- ============================================================ PREDICT -->
@@ -38,6 +51,7 @@
         <summary>Model input features ({{ fields.length }})</summary>
         <div class="grid">
           @for (field of fields; track field.name) {
+            <!-- eslint-disable-next-line @angular-eslint/template/label-has-associated-control -- control is inside @if/@else -->
             <label>{{ field.label }}
               @if (field.kind === 'number') {
                 <input type="number" step="any" [name]="field.name"
@@ -118,9 +132,119 @@
         @if (r.decision_reasons?.length) {
           <p class="reasons">Referred because: {{ r.decision_reasons?.join('; ') }}.</p>
         }
+        <p class="saved">
+          @if (r.record_id) { Saved as record <strong>#{{ r.record_id }}</strong> ({{ r.applicant_ref }}) by the PHP backend.
+            <button type="button" class="secondary small" (click)="openTab('records'); showRecord(r.record_id!)">Open record</button>
+          } @else { Not saved: log in to store predictions as records. }
+          <small>{{ r.served_by }}</small></p>
         <p class="muted">{{ r.disclaimer }}</p>
       </section>
     }
+  }
+
+
+  <!-- ============================================================ RECORDS (PHP backend) -->
+  @if (tab() === 'records') {
+    @if (!backend.user()) {
+      <section class="panel auth">
+        <h2>{{ authMode === 'login' ? 'Log in' : 'Create an analyst account' }}</h2>
+        <form class="inline-form" (ngSubmit)="submitAuth()">
+          <label>Username <input name="username" [(ngModel)]="authUser" required autocomplete="username" /></label>
+          @if (authMode === 'register') {
+            <label>Email <input name="email" type="email" [(ngModel)]="authEmail" required autocomplete="email" /></label>
+          }
+          <label>Password <input name="password" type="password" [(ngModel)]="authPassword" required
+            autocomplete="current-password" /></label>
+          <button type="submit" [disabled]="authBusy() || deployedStatic">
+            {{ authMode === 'login' ? 'Log in' : 'Register' }}</button>
+        </form>
+        @if (authError()) { <p class="error" role="alert">{{ authError() }}</p> }
+        <p class="muted">
+          @if (authMode === 'login') { No account?
+            <a href="" (click)="$event.preventDefault(); authMode = 'register'">Register</a>
+          } @else { Already registered?
+            <a href="" (click)="$event.preventDefault(); authMode = 'login'">Log in</a>
+          }
+          • Passwords are hashed by PHP <code>password_hash()</code>; sessions use bearer tokens.</p>
+      </section>
+    } @else {
+      <section class="panel">
+        <h2>My prediction records <small>({{ recordsTotal() }} stored in the PHP backend)</small></h2>
+        <div class="row">
+          <label>Filter by decision
+            <select name="rfilter" [(ngModel)]="recordFilter" (ngModelChange)="loadRecords()">
+              <option value="">All</option>
+              <option value="APPROVE">Approve</option>
+              <option value="MANUAL_REVIEW">Manual review</option>
+              <option value="FLAG_FRAUD">Flag fraud</option>
+            </select>
+          </label>
+          <button type="button" class="secondary" (click)="loadRecords()">Refresh</button>
+        </div>
+        @if (!records().length) { <p class="muted">No records yet: run a prediction on the Predict tab.</p> }
+        @else {
+          <table class="records">
+            <thead><tr><th>#</th><th>Applicant</th><th>Model</th><th>Decision</th><th>Fraud prob.</th>
+              <th>Status</th><th>Created (UTC)</th><th></th></tr></thead>
+            <tbody>
+              @for (rec of records(); track rec.id) {
+                <tr [class.sel]="selectedRecord()?.id === rec.id">
+                  <td>{{ rec.id }}</td><td>{{ rec.applicant_ref }}</td><td>{{ modelLabels[rec.model] }}</td>
+                  <td><span class="tag decision-{{ rec.decision }}">{{ decisionText(rec.decision ?? '') || rec.prediction }}</span></td>
+                  <td>{{ percent(rec.fraud_probability) }}</td><td>{{ rec.status }}</td>
+                  <td>{{ rec.created_at.replace('T', ' ').slice(0, 19) }}</td>
+                  <td><button type="button" class="secondary small" (click)="showRecord(rec.id)">Details</button></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </section>
+      @if (selectedRecord(); as d) {
+        <section class="panel">
+          <h2>Record #{{ d.id }} <small>{{ d.applicant_ref }} • {{ modelLabels[d.model] }}</small></h2>
+          <div class="row">
+            <label>Review status
+              <select name="rstatus" [ngModel]="d.status" (ngModelChange)="changeStatus(d.id, $event)">
+                @for (s of statuses; track s) { <option [ngValue]="s">{{ s }}</option> }
+              </select>
+            </label>
+            <button type="button" class="secondary" (click)="removeRecord(d.id)">Delete record</button>
+          </div>
+          <p>Decision <strong>{{ decisionText(d.decision ?? '') || d.prediction }}</strong> • fraud probability
+            {{ percent(d.fraud_probability) }} • threshold {{ percent(d.threshold) }}</p>
+          <details>
+            <summary>Submitted features ({{ inputKeys(d).length }})</summary>
+            <table class="kv">
+              @for (k of inputKeys(d); track k) { <tr><td>{{ k }}</td><td>{{ d.input[k] }}</td></tr> }
+            </table>
+          </details>
+        </section>
+      }
+    }
+  }
+
+  <!-- ============================================================ MODEL CATALOG (PHP backend) -->
+  @if (tab() === 'models') {
+    <section class="panel">
+      <h2>Model catalog <small>served by the PHP backend (/api/models)</small></h2>
+      <div class="cards">
+        @for (m of catalog(); track m.id) {
+          <div class="card">
+            <h3>{{ m.name }} <small>{{ m.family }}</small></h3>
+            <p>{{ m.description }}</p>
+            @if (m.metrics; as mt) {
+              <table class="kv">
+                <tr><td>ROC-AUC</td><td>{{ mt['roc_auc'] | number: '1.3-3' }}</td></tr>
+                <tr><td>Recall at 5% FPR</td><td>{{ mt['recall_at_5pct_fpr'] | number: '1.3-3' }}</td></tr>
+                <tr><td>Predictive equality (age)</td><td>{{ mt['predictive_equality_age'] | number: '1.3-3' }}</td></tr>
+                <tr><td>Threshold</td><td>{{ percent(m.threshold) }}</td></tr>
+              </table>
+            } @else { <p class="muted">Uncertainty model: see Research results.</p> }
+          </div>
+        } @empty { <p class="muted">Catalog unavailable (PHP API offline).</p> }
+      </div>
+    </section>
   }
 
   <!-- ============================================================ DRIFT -->

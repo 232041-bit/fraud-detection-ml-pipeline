@@ -2,11 +2,12 @@ import { Component, inject, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DecimalPipe, PercentPipe } from '@angular/common';
 import { FEATURES, Feature, SAMPLE_FRAUD, SAMPLE_LEGIT, SAMPLE_REVIEW } from './feature-schema';
+import { BackendService, CatalogModel, Health, RecordDetail, RecordSummary } from './backend.service';
 import {
   DriftBatchResponse, DriftLogEntry, PolicyState, PredictionResponse, PredictionService,
 } from './prediction.service';
 
-type Tab = 'predict' | 'drift' | 'research';
+type Tab = 'predict' | 'records' | 'models' | 'drift' | 'research';
 
 const POLICY_COLORS: Record<string, string> = {
   static: '#94a3b8', drift: '#6c8cff', drift_fair: '#34d399', always: '#fb923c',
@@ -23,7 +24,8 @@ const MODEL_COLORS: Record<string, string> = {
 })
 export class App {
   readonly fields: Feature[] = FEATURES;
-  readonly deployedStatic = !['localhost', '127.0.0.1'].includes(window.location.hostname);
+  /** Only the GitHub Pages copy is static; local, Docker and AWS EC2 deployments have the PHP API. */
+  readonly deployedStatic = window.location.hostname.endsWith('github.io');
   readonly tab = signal<Tab>('predict');
 
   readonly models = [
@@ -66,8 +68,28 @@ export class App {
   };
 
   private api = inject(PredictionService);
+  readonly backend = inject(BackendService);
+
+  // ---- PHP backend: health, auth, records, catalog ----
+  readonly health = signal<Health | null>(null);
+  authMode: 'login' | 'register' = 'login';
+  authUser = '';
+  authEmail = '';
+  authPassword = '';
+  readonly authError = signal('');
+  readonly authBusy = signal(false);
+  readonly records = signal<RecordSummary[]>([]);
+  readonly recordsTotal = signal(0);
+  readonly selectedRecord = signal<RecordDetail | null>(null);
+  recordFilter = '';
+  readonly catalog = signal<CatalogModel[]>([]);
+  readonly statuses = ['open', 'confirmed_fraud', 'confirmed_legit', 'closed'];
 
   constructor() {
+    if (!this.deployedStatic) {
+      this.backend.health().subscribe({ next: (h) => this.health.set(h), error: () => {} });
+      this.backend.models().subscribe({ next: (m) => this.catalog.set(m.models), error: () => {} });
+    }
     for (const field of this.fields) this.values[field.name] = null;
     this.api.summary().subscribe({ next: (s) => this.summary.set(s), error: () => {} });
   }
@@ -135,11 +157,66 @@ export class App {
       next: (res) => { this.result.set(res); this.loading.set(false); },
       error: (err) => {
         this.error.set(`API error ${err.status || ''}: ` +
-          (err.error?.error || err.message || 'Check Flask terminal'));
+          (err.error?.error || err.message || 'Check the PHP backend logs'));
         this.loading.set(false);
       },
     });
   }
+
+  // =========================================================== PHP backend: auth + records
+  submitAuth() {
+    this.authError.set('');
+    this.authBusy.set(true);
+    const req = this.authMode === 'login'
+      ? this.backend.login(this.authUser, this.authPassword)
+      : this.backend.register(this.authUser, this.authEmail, this.authPassword);
+    req.subscribe({
+      next: () => { this.authBusy.set(false); this.authPassword = ''; this.loadRecords(); },
+      error: (err) => {
+        this.authBusy.set(false);
+        this.authError.set(err.error?.error || `Request failed (${err.status})`);
+      },
+    });
+  }
+
+  logout() {
+    this.backend.logout();
+    this.records.set([]);
+    this.recordsTotal.set(0);
+    this.selectedRecord.set(null);
+  }
+
+  openTab(t: Tab) {
+    this.tab.set(t);
+    if (t === 'records' && this.backend.user()) this.loadRecords();
+  }
+
+  loadRecords() {
+    this.backend.records(this.recordFilter).subscribe({
+      next: (r) => { this.records.set(r.records); this.recordsTotal.set(r.total); },
+      error: () => {},
+    });
+  }
+
+  showRecord(id: number) {
+    this.backend.record(id).subscribe({ next: (r) => this.selectedRecord.set(r.record), error: () => {} });
+  }
+
+  changeStatus(id: number, status: string) {
+    this.backend.setStatus(id, status).subscribe({
+      next: (r) => { this.selectedRecord.set(r.record); this.loadRecords(); },
+      error: () => {},
+    });
+  }
+
+  removeRecord(id: number) {
+    this.backend.deleteRecord(id).subscribe({
+      next: () => { this.selectedRecord.set(null); this.loadRecords(); },
+      error: () => {},
+    });
+  }
+
+  inputKeys(r: RecordDetail): string[] { return Object.keys(r.input ?? {}); }
 
   // =========================================================== drift monitor
   sendDriftBatch() {
@@ -190,7 +267,7 @@ export class App {
 
   private failDrift(err: any) {
     this.driftError.set(`API error ${err.status || ''}: ` +
-      (err.error?.error || err.message || 'Check Flask terminal'));
+      (err.error?.error || err.message || 'Check the PHP backend logs'));
     this.driftBusy.set(false);
   }
 

@@ -1,4 +1,4 @@
-export type Feature = {
+export interface Feature {
   name: string;
   label: string;
   kind: 'number' | 'category';
@@ -6,7 +6,7 @@ export type Feature = {
   options?: string[];
   min?: number;
   max?: number;
-};
+}
 
 // Generated from backend/models/model_meta.json: the 31 raw inputs of your pipelines, in exact training order.
 export const FEATURES: Feature[] = [

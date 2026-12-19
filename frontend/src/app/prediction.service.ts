@@ -12,6 +12,10 @@ export interface PredictionResponse {
   threshold?: number;
   probabilities?: number[];
   disclaimer?: string;
+  // PHP backend: id of the stored record (null when not signed in)
+  record_id?: number | null;
+  applicant_ref?: string;
+  served_by?: string;
   // Novelty 2 - uncertainty-aware three-way decision
   decision?: Decision;
   decision_reasons?: string[];

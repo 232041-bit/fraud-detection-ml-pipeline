@@ -1,0 +1,13 @@
+vendor/
+var/
+tests/
+.phpunit.cache
+.phpunit.result.cache
+phpstan.neon
+phpunit.xml
+*.log
+.env
+.env.*
+.git
+Dockerfile
+.dockerignore

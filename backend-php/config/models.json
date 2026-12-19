@@ -1,0 +1,44 @@
+[
+  {
+    "id": "random_forest",
+    "name": "Random Forest",
+    "family": "Baseline",
+    "description": "scikit-learn Random Forest pipeline; uncertainty from tree disagreement.",
+    "threshold": 0.30622572153472266,
+    "metrics": {
+      "recall_at_5pct_fpr": 0.4683808200138985,
+      "fpr": 0.05000173153319844,
+      "roc_auc": 0.8704137073730622,
+      "predictive_equality_age": 0.3782644904143294
+    }
+  },
+  {
+    "id": "logistic_regression",
+    "name": "Logistic Regression",
+    "family": "Baseline",
+    "description": "scikit-learn Logistic Regression pipeline; entropy-only uncertainty.",
+    "threshold": 0.9990806339673022,
+    "metrics": {
+      "recall_at_5pct_fpr": 0.4621264767199444,
+      "fpr": 0.05000173153319844,
+      "roc_auc": 0.864586050439196,
+      "predictive_equality_age": 0.3970802385032509
+    }
+  },
+  {
+    "id": "deep_ensemble",
+    "name": "Deep Ensemble (5 MLPs)",
+    "family": "Novelty 2",
+    "description": "Five independently trained MLPs; predictive entropy and mutual information drive the three-way decision.",
+    "threshold": null,
+    "metrics": null
+  },
+  {
+    "id": "mc_dropout",
+    "name": "MC-Dropout MLP",
+    "family": "Novelty 2",
+    "description": "Monte-Carlo dropout MLP; epistemic uncertainty from stochastic forward passes.",
+    "threshold": null,
+    "metrics": null
+  }
+]

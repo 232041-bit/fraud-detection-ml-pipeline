@@ -1,0 +1,67 @@
+---
+# Idempotent installation + verification of standard monitoring/diagnostic tools
+# (htop, curl, net-tools) in EVERY running application container, in one execution.
+#
+#   cd ansible
+#   ansible-galaxy collection install community.docker    # once
+#   ansible-playbook -i inventory.ini install_monitoring.yml             # first run: changed=1 per container
+#   ansible-playbook -i inventory.ini install_monitoring.yml             # second run: changed=0 (idempotent)
+#
+# The containers use different base images (Debian: php:8.3-apache, python:3.12-slim;
+# Alpine: nginx:alpine) and nginx:alpine has no Python, so the `raw` module is used and
+# idempotency is implemented explicitly: packages are installed only when a binary is missing.
+
+- name: Install and verify monitoring tools in all application containers
+  hosts: app_containers
+  gather_facts: false
+  vars:
+    monitoring_binaries: [htop, curl, netstat]
+    apt_packages: "htop curl net-tools procps"
+    apk_packages: "htop curl net-tools procps"
+
+  tasks:
+    - name: Detect the container package manager
+      ansible.builtin.raw: >-
+        if command -v apk >/dev/null 2>&1; then echo apk;
+        elif command -v apt-get >/dev/null 2>&1; then echo apt;
+        else echo unknown; fi
+      register: pkg_mgr
+      changed_when: false
+
+    - name: Fail on unsupported base images
+      ansible.builtin.assert:
+        that: pkg_mgr.stdout | trim in ['apk', 'apt']
+        fail_msg: "No supported package manager in {{ inventory_hostname }}"
+        quiet: true
+
+    - name: Install missing monitoring packages
+      ansible.builtin.raw: |
+        missing=""
+        for b in {{ monitoring_binaries | join(' ') }}; do
+          command -v "$b" >/dev/null 2>&1 || missing="$missing $b"
+        done
+        if [ -z "$missing" ]; then echo "RESULT=unchanged"; exit 0; fi
+        echo "missing:$missing"
+        if [ "{{ pkg_mgr.stdout | trim }}" = "apk" ]; then
+          apk add --no-cache {{ apk_packages }} >/dev/null
+        else
+          apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends {{ apt_packages }} >/dev/null
+          rm -rf /var/lib/apt/lists/*
+        fi
+        echo "RESULT=changed"
+      register: install
+      changed_when: "'RESULT=changed' in install.stdout"
+
+    - name: Verify the tools run
+      ansible.builtin.raw: |
+        set -e
+        echo "htop:    $(htop --version | head -n1)"
+        echo "curl:    $(curl --version | head -n1 | cut -d' ' -f1-2)"
+        echo "netstat: $(command -v netstat)"
+        echo "listening sockets: $(netstat -tln 2>/dev/null | tail -n +3 | wc -l)"
+      register: verify
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} ({{ pkg_mgr.stdout | trim }}): {{ verify.stdout_lines | select('match', '^(htop|curl|netstat|listening)') | list }}"

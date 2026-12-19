@@ -1,5 +1,5 @@
 # Baseline Logistic Regression fraud-detection model trained on the BAF dataset.
-# Usage: python training/train_logistic_regression.py   (needs data/FraudDetection_Dataset.csv, git lfs pull)
+# Usage: python training/train_logistic_regression.py   (needs dataset/FraudDetection_Dataset.csv, git lfs pull)
 
 import time
 from pathlib import Path

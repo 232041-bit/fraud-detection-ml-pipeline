@@ -1,0 +1,230 @@
+%% Journal manuscript (IEEEtran journal template, IEEE Access style)
+%% Overleaf: New Project -> Upload Project -> upload this folder (main.tex, references.bib, figures/)
+\documentclass[journal]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\usepackage[hidelinks]{hyperref}
+
+%% ---- deployment metrics (filled from docs/evidence) ----
+\newcommand{\ecRegion}{ap-south-1 (Mumbai)}
+\newcommand{\ecInstance}{t3.small (2 vCPU, 2 GiB RAM)}
+\newcommand{\ecOS}{Ubuntu Server 24.04 LTS}
+\newcommand{\ecDisk}{20 GiB gp3}
+\newcommand{\ciEtoE}{1\,min 49\,s -- 2\,min 05\,s}
+\newcommand{\imgSizes}{measured on EC2, see repository}
+\newcommand{\ecStart}{measured on EC2, see repository}
+\newcommand{\ecLatency}{measured on EC2, see repository}
+
+\begin{document}
+
+\title{Drift-Aware and Uncertainty-Aware Fraud Detection for Bank Account Opening, Deployed as a Reproducible Multi-Service DevOps Platform}
+
+\author{Amna~Arshad%
+\thanks{A. Arshad is with the Department of Creative Technologies, Air University, Islamabad, Pakistan (BS Software Engineering, Registration No. 232041).}%
+\thanks{Code, containers, pipelines and data: \url{https://github.com/232041-bit/fraud-detection-ml-pipeline}.}}
+
+\markboth{IEEE Access, Manuscript Draft, December~2026}{Arshad: Drift- and Uncertainty-Aware Fraud Detection as a Reproducible DevOps Platform}
+
+\maketitle
+
+\begin{abstract}
+Fraud models for bank account opening are usually evaluated offline with a single, fixed decision threshold, although applicant behaviour drifts month by month and many applications are too uncertain to decide automatically. We extend a baseline Random Forest and Logistic Regression pipeline on the 1,000,000-application Bank Account Fraud (BAF) benchmark with two contributions: (i) a \emph{drift-aware threshold module} that monitors feature and score distributions with the Population Stability Index and Kolmogorov--Smirnov tests and recalibrates the 5\,\% false-positive-rate (FPR) operating point from delayed labels, optionally per age group; and (ii) an \emph{uncertainty-aware three-way decision policy} that refers cases with high epistemic uncertainty (mutual information) or scores in a grey zone to manual review. On a drifting stream, the drift-aware policy reduces the mean deviation from the FPR target from 2.41\,\% to 0.77\,\% and raises age predictive equality from 0.39 to 0.91; the three-way policy cuts automated errors by 20--41\,\% at a 4--7\,\% review rate. To make the research reproducible and usable, we deliver it as a three-tier platform: an Angular user interface, a PHP~8.3 REST backend for users, sessions, model catalog and prediction records, and an internal Python/Flask inference microservice, each packaged as a Docker image and orchestrated with Docker Compose. Two path-filtered continuous-integration pipelines validate the PHP and Angular tiers independently, a third pipeline starts the whole stack and gates deployment on 28 end-to-end assertions, the platform is hosted on Amazon EC2, and an idempotent Ansible playbook configures every running container.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Fraud detection, concept drift, uncertainty quantification, three-way decisions, fairness, MLOps, DevOps, Docker Compose, continuous integration, AWS EC2, Ansible, reproducibility.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{O}{nline} bank account opening is a frequent entry point for financial fraud: a fraudulent account is later used for money laundering, credit abuse or identity theft. Machine-learning detectors are trained on historical applications and operated at a fixed business constraint, typically a false-positive rate (FPR) of 5\,\% so that legitimate customers are rarely rejected~\cite{jesus2022baf}. Two properties of real operation are usually ignored in offline studies. First, the data distribution drifts~\cite{gama2014drift}: in BAF the fraud prevalence rises from 0.87\,\% to 1.47\,\% between months 2 and 7 and several velocity features shift strongly, so a threshold chosen once no longer meets the FPR constraint. Second, every application is forced into a binary decision, including cases the model barely understands, although in high-stakes finance such cases should go to a human analyst.
+
+Our baseline~\cite{nasif2026snn} optimises fair and explainable spiking neural networks on BAF with a temporal split but a fixed threshold. We keep its evaluation protocol and contribute:
+\begin{enumerate}
+\item a drift-aware threshold adaptation module with feature/score drift detection, label feedback, a hybrid quantile estimator and an optional fair (per-age-group) mode;
+\item an uncertainty-aware three-way decision policy (approve / manual review / flag) based on deep ensembles, Monte-Carlo dropout and tree disagreement;
+\item a reproducible multi-technology deployment of the research: PHP backend, Angular frontend and Python inference service in Docker Compose, decoupled and combined GitHub Actions pipelines, AWS EC2 hosting and Ansible configuration management, all versioned in one public repository~\cite{repo}.
+\end{enumerate}
+
+\section{Related Work}
+\textbf{Fraud detection under drift.} Dal Pozzolo \emph{et al.}~\cite{dalpozzolo2018} show that delayed feedback and concept drift dominate the performance of deployed card-fraud systems. Gama \emph{et al.}~\cite{gama2014drift} survey detection and adaptation strategies; the Population Stability Index (PSI) is the standard drift statistic in credit risk~\cite{yurdakul2019psi}. The BAF suite~\cite{jesus2022baf} was designed to evaluate exactly these effects together with fairness at a fixed FPR.
+
+\textbf{Uncertainty and selective decisions.} Deep ensembles~\cite{lakshminarayanan2017} and Monte-Carlo dropout~\cite{gal2016dropout} estimate predictive uncertainty; mutual information separates epistemic from aleatoric uncertainty~\cite{houlsby2011bald}. Three-way decision theory~\cite{yao2010threeway} formalises a deferment region between acceptance and rejection.
+
+\textbf{MLOps and reproducibility.} Sculley \emph{et al.}~\cite{sculley2015debt} identify serving, configuration and monitoring as the main sources of technical debt in ML systems; Kreuzberger \emph{et al.}~\cite{kreuzberger2023mlops} define MLOps as CI/CD, orchestration and monitoring around the model, and containers are an established tool for reproducible research~\cite{boettiger2015docker}. We apply these practices to the research artefact itself.
+
+\section{Dataset and Baseline}
+BAF (base variant) contains 1,000,000 synthetic, privacy-preserving bank-account applications generated from real data, with 31 input features (26 numeric, 5 categorical), the binary target \texttt{fraud\_bool} and a month index 0--7~\cite{jesus2022baf}. Following the baseline, months 0--5 are used for training and months 6--7 for testing. Preprocessing is a single scikit-learn~\cite{pedregosa2011sklearn} pipeline: median imputation and standardisation for numeric columns, most-frequent imputation and one-hot encoding for categorical columns, and class-balanced weights. The threshold of each model is set to reach 5\,\% FPR. Table~\ref{tab:baseline} reports the baselines; age predictive equality is the ratio of the lower to the higher group FPR (1 = equal).
+
+\begin{table}[!t]
+\caption{Baseline models on the unseen months 6--7 (5\,\% FPR)}
+\label{tab:baseline}
+\centering
+\begin{tabular}{lccc}
+\toprule
+Model & ROC-AUC & Recall@5\%FPR & Pred.\ equality (age)\\
+\midrule
+Random Forest & 0.870 & 0.468 & 0.378\\
+Logistic Regression & 0.865 & 0.462 & 0.397\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Proposed Methods}
+\subsection{Novelty 1: Drift-Aware Threshold Adaptation}
+A \emph{drift monitor} stores, for every feature and for the model score, decile bins and a reference sample. For each incoming micro-batch it computes
+\begin{equation}
+\mathrm{PSI} = \sum_{b}(a_b - e_b)\,\ln\frac{a_b}{e_b},
+\end{equation}
+with expected and actual bin shares $e_b$, $a_b$ (stable $<0.10$, major $\geq 0.25$), and the two-sample Kolmogorov--Smirnov statistic $D$ (drift if $D\geq0.10$ and $p<0.01$). Drift is declared if at least three features drift, any feature has $\mathrm{PSI}\geq0.25$ or the score drifts. When delayed labels arrive, the realised FPR is checked; a deviation larger than $\pm1$ percentage point also triggers recalibration.
+
+Recalibration uses a hybrid quantile estimator. With estimated prevalence $\pi$ and recall $r$ at the operating point, the expected share of traffic above the threshold is $a = 0.05(1-\pi) + r\pi$; the new threshold is the $(1-a)$ quantile of recent \emph{unlabelled} scores, blended with the label-based quantile of negatives once enough labelled negatives exist. In fair mode the estimator runs separately for applicants under and over 50, which enforces predictive equality by construction. After each recalibration the monitor is re-anchored to the new data so that later alarms measure new change.
+
+\subsection{Novelty 2: Uncertainty-Aware Three-Way Decisions}
+Each scorer returns $M$ member probabilities $p_1,\dots,p_M$: 120 trees of the Random Forest, a deep ensemble of five MLPs, or $T=30$ Monte-Carlo dropout passes of one MLP. With $\bar p$ the mean and $H(\cdot)$ the binary entropy, the epistemic uncertainty is the mutual information
+\begin{equation}
+I = H(\bar p) - \frac{1}{M}\sum_{m=1}^{M} H(p_m).
+\end{equation}
+The policy, calibrated on month 6, flags fraud if $\bar p \geq t_{\text{fraud}}$ (the 5\,\%-FPR threshold) and $I \leq u_{\max}$, approves if $\bar p < t_{\text{low}}$ and $I\leq u_{\max}$, and otherwise refers the case to manual review. The grey zone $[t_{\text{low}}, t_{\text{fraud}})$ covers 3\,\% of traffic and $u_{\max}$ is the 98th percentile of $I$. Automatic flags are a subset of the binary flags, so the automated FPR never exceeds the binary FPR.
+
+\section{Experimental Results}
+\subsection{Drift-aware threshold}
+A model trained on months 0--1 with its threshold fixed on month 2 scores months 3--7 as 20 micro-batches with one-batch label delay (Table~\ref{tab:drift}, Fig.~\ref{fig:drift}). The static threshold never stays within $\pm1$\,pp of the 5\,\% target; drift-triggered recalibration does so in 80\,\% of batches with three times fewer recalibrations than recalibrating every batch, and the fair variant raises predictive equality from 0.39 to 0.91. On the deployed Random Forest (month 6$\to$7), drift lowers the static FPR to 2.97\,\% and wastes recall; recalibration restores 4.67\,\% FPR and recovers 10\,pp of recall (37.0\,\%$\to$47.0\,\%).
+
+\begin{table}[!t]
+\caption{Long drifting stream, months 3--7 (20 batches)}
+\label{tab:drift}
+\centering
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccc}
+\toprule
+Policy & $|\mathrm{FPR}-5\%|$ & Within $\pm$1pp & PE (age) & Recal.\\
+\midrule
+Static (baseline) & 2.41\,\% & 0\,\% & 0.387 & 0\\
+Drift-aware & 0.87\,\% & 80\,\% & 0.364 & 6\\
+Drift-aware + fair & \textbf{0.77\,\%} & 80\,\% & \textbf{0.906} & 6\\
+Every batch (ablation) & 0.78\,\% & 80\,\% & 0.362 & 18\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/drift_fpr_stream.png}
+\caption{Realised FPR per micro-batch for the static and drift-aware policies (target 5\,\%).}
+\label{fig:drift}
+\end{figure}
+
+\subsection{Three-way decisions}
+Calibrated on month 6 and tested on the untouched month 7 (Table~\ref{tab:unc}, Fig.~\ref{fig:unc}), the three-way policy reduces automated errors by 41.3\,\% (Random Forest), 30.8\,\% (MC dropout) and 20.0\,\% (deep ensemble), while the share of fraud that is flagged or referred rises by 11--14\,pp. Errors concentrate in the most uncertain decile: the binary error rate of the Random Forest is 0.1\,\% in the most certain decile and 32.6\,\% in the least certain one. Combining both novelties keeps the deep ensemble's automated FPR under the 5\,\% constraint after drift (5.33\,\%$\to$4.42\,\%).
+
+\begin{table}[!t]
+\caption{Three-way decisions on month 7}
+\label{tab:unc}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccc}
+\toprule
+Model & Auto errors & Change & Review & Recall\\
+\midrule
+Random Forest & 3736$\to$2193 & $-41.3\,\%$ & 4.2\,\% & 37.0$\to$50.4\,\%\\
+Deep Ensemble & 6902$\to$5522 & $-20.0\,\%$ & 6.5\,\% & 58.9$\to$69.6\,\%\\
+MC Dropout & 5368$\to$3716 & $-30.8\,\%$ & 6.8\,\% & 52.4$\to$65.5\,\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/uncertainty_tradeoff.png}
+\caption{Automated error rate versus manual-review budget for the three uncertainty estimators.}
+\label{fig:unc}
+\end{figure}
+
+\section{System Architecture, DevOps Pipeline \& Reproducibility}
+\label{sec:devops}
+The research code is deployed as a multi-technology platform so that the reported behaviour can be reproduced, inspected and used through a web interface (Fig.~\ref{fig:arch}).
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=3pt, align=center, minimum height=1.25cm, text width=3.3cm, font=\footnotesize, fill=#1},
+  box/.default=white,
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+  lab/.style={font=\scriptsize, midway, above}]
+\node[box=blue!8] (ui) {\textbf{frontend}\\Angular 22 SPA\\nginx 1.29 :80\\reverse proxy \texttt{/api}};
+\node[box=green!10, right=1.5cm of ui] (php) {\textbf{backend-php}\\PHP 8.3 + Apache :8080\\auth, sessions, catalog,\\records, CORS (SQLite)};
+\node[box=orange!12, right=1.5cm of php] (ml) {\textbf{ml-service}\\Python 3.12, Flask 3.1\\scikit-learn models\\Novelty 1 + 2 (:5000)};
+\node[left=1.1cm of ui, font=\footnotesize, align=center] (user) {Browser /\\analyst};
+\draw[arr] (user) -- node[lab]{HTTP} (ui);
+\draw[arr] (ui) -- node[lab]{/api/* JSON} (php);
+\draw[arr] (php) -- node[lab]{cURL JSON} (ml);
+\begin{scope}[on background layer]
+\node[draw, dashed, rounded corners, fit=(ui)(php)(ml), inner sep=8pt, label={[font=\scriptsize]above:Docker Compose, bridge network \texttt{fraudnet}, Amazon EC2 host}] {};
+\end{scope}
+\node[box=gray!10, below=1.1cm of php, text width=12.5cm, minimum height=0.9cm] (ci) {GitHub: \texttt{feature/*}$\to$\texttt{develop}$\to$\texttt{main} \quad|\quad \texttt{backend-ci.yml} (Composer, \texttt{php -l}, PHPStan, PHPUnit) \quad|\quad \texttt{frontend-ci.yml} (npm ci, ESLint, Vitest, build)\\ \texttt{integration-e2e.yml}: Compose up $\to$ curl + PHPUnit E2E $\to$ Ansible $\times2$ $\to$ \emph{deploy (needs e2e)} $\to$ EC2};
+\end{tikzpicture}
+\caption{Platform architecture and delivery pipeline. Only the frontend (80) and the PHP API (8080) are published; the ML service is reachable only inside the Docker network.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{PHP backend and frontend integration}
+The mandatory PHP tier is a Composer project (PSR-4 autoloading, PHP~8.3) with a small router and controllers for health, authentication, catalog, prediction and records. Users register and log in with \texttt{password\_hash}/\texttt{password\_verify}; sessions are random 256-bit bearer tokens of which only a SHA-256 hash is stored, with a configurable lifetime. Every prediction request is validated against the same 31-feature schema as the model (missing, unknown or invalid categorical values return HTTP 400), forwarded to the ML service with cURL over the Docker network, and stored as a record (input, full model output, decision, status) for the signed-in analyst; records can be listed, filtered by decision, inspected, re-labelled after review and deleted. The research endpoints of Novelty~1 (drift batch, status, reset) are orchestrated through PHP, so the browser talks only to the PHP API. CORS headers are emitted for the origins listed in \texttt{CORS\_ALLOWED\_ORIGINS}. The Angular UI adds login/registration, a records view and a model catalog to the prediction, drift-monitor and research tabs; an HTTP interceptor attaches the bearer token.
+
+\subsection{Containers and orchestration}
+Each tier has its own Dockerfile and \texttt{.dockerignore} (excluding \texttt{vendor/}, \texttt{node\_modules/}, virtual environments, caches, \texttt{.env} and the 163\,MB raw CSV). The PHP image is a two-stage build (Composer stage installing only production dependencies, \texttt{php:8.3-apache} runtime on port 8080); the frontend is a two-stage build (Node 24 production bundle, \texttt{nginx:1.29-alpine} runtime whose proxy target is injected from an environment variable); the ML image is \texttt{python:3.12-slim}, pinned to scikit-learn~1.9.1, the version the models were serialised with. Images carry semantic tags (\texttt{v1.0.0}) and \texttt{latest}. A root \texttt{compose.yaml} defines the three services on the custom bridge network \texttt{fraudnet}, a named volume for the SQLite database, health checks and \texttt{depends\_on: service\_healthy} ordering; all runtime settings (ports, image tag, ML URL, timeouts, database path, token lifetime, CORS origins, model directory) come from \texttt{.env}, documented in \texttt{.env.example}. The platform starts with the single command \texttt{docker compose up -d --build}.
+
+\subsection{Decoupled and combined CI/CD}
+Three GitHub Actions workflows implement the delivery pipeline. \texttt{backend-ci.yml} runs only on \texttt{backend-php/**} changes: it sets up PHP~8.3, validates and installs Composer dependencies, runs \texttt{php -l} on every file, PHPStan at level~6, 17 PHPUnit unit and integration tests (64 assertions, exercising the complete register$\to$login$\to$predict$\to$records flow against an in-memory database and a fake ML client), archives the production package and JUnit report, and builds the image. \texttt{frontend-ci.yml} runs only on \texttt{frontend/**} changes: \texttt{npm ci}, angular-eslint, a TypeScript type check, Vitest unit tests and the production build. Path filters and separate concurrency groups isolate failures: a PHP failure is reported only by the backend workflow. The third workflow, \texttt{integration-e2e.yml}, runs on every push to \texttt{develop} and \texttt{main}: it builds and starts all containers with Docker Compose, executes 28 curl assertions (UI, health, CORS preflight, registration, login, wrong password, catalog, predictions with all four models, schema rejection, record list/detail/status, authorisation, drift batch and reset, logout), a PHPUnit E2E suite against the live stack, the ML service's pytest suite inside its container, and the Ansible playbook twice. The deployment job \texttt{needs} this job, so any failed assertion blocks deployment to EC2.
+
+\subsection{AWS EC2 deployment}
+The stack runs on an Amazon EC2 instance (\ecInstance, \ecOS, \ecDisk, region \ecRegion) with Docker Engine and the Compose plugin, accessed with an SSH key pair. A dedicated security group allows inbound traffic only on ports 22 (SSH), 80/443 (HTTP/HTTPS) and 8080 (PHP API); the ML service has no published port. Table~\ref{tab:deploy} summarises measured deployment metrics.
+
+\begin{table}[!t]
+\caption{Build, test and deployment metrics}
+\label{tab:deploy}
+\centering
+\begin{tabular}{lr}
+\toprule
+Metric & Value\\
+\midrule
+PHPUnit (unit + integration) & 17 tests, 64 assertions\\
+curl E2E assertions (live stack) & 28 passed\\
+Angular unit tests (Vitest) & 8 passed\\
+Frontend CI duration & 1\,min 59\,s\\
+Integration \& E2E pipeline duration & \ciEtoE\\
+Images (ml / php / frontend) & \imgSizes\\
+EC2 cold start (\texttt{compose up --wait}) & \ecStart\\
+Public health check latency (EC2) & \ecLatency\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Configuration management with Ansible}
+An inventory (\texttt{ansible/inventory.ini}) lists the three running containers and uses the \texttt{community.docker.docker} connection plugin~\cite{ansible}, which executes tasks through \texttt{docker exec} on the control node, so no SSH daemon is needed in the containers. The playbook \texttt{install\_monitoring.yml} detects the package manager (\texttt{apt} on the Debian-based PHP and Python images, \texttt{apk} on the Alpine nginx image), installs \texttt{htop}, \texttt{curl}, \texttt{net-tools} and \texttt{procps} only when a binary is missing, and verifies each tool. Because the Alpine image ships without Python, the playbook uses the \texttt{raw} module with explicit \texttt{changed\_when} conditions; the first run reports one change per container and the second run reports \texttt{changed=0}, which the integration pipeline asserts.
+
+\subsection{Reproducing the results}
+\begin{enumerate}
+\item \texttt{git clone} the repository~\cite{repo}; \texttt{cp .env.example .env}; \texttt{docker compose up -d --build}; open \texttt{http://localhost}.
+\item Re-train: \texttt{git lfs pull}, then \texttt{training/train\_random\_forest.py}, \texttt{training/train\_logistic\_regression.py}, \texttt{ml-service/train\_novelties.py} and \texttt{ml-service/experiments/run\_experiments.py}, which regenerate all tables and figures of this paper.
+\end{enumerate}
+
+\section{Discussion and Limitations}
+Manual reviewers are assumed to decide referred cases correctly, and the review queue (4--7\,\% of traffic) has a real cost. Recalibration needs at least one batch of delayed labels, so the first batches after a shift are uncorrected. BAF rows have no within-month timestamps, so micro-batches are random splits within a month, and the fair mode equalises FPR across two age groups only. On the engineering side, the platform uses SQLite and a single EC2 host; a production system would add a managed database, TLS termination, container registry promotion and horizontal scaling. The data are synthetic and the models are research prototypes, not intended for real lending decisions.
+
+\section{Conclusion}
+Drift-aware threshold adaptation keeps a fraud detector at its business FPR constraint and improves fairness under temporal drift, and uncertainty-aware three-way decisions remove up to 41\,\% of automated errors at a small review cost. Delivering these methods as a containerised PHP/Angular/Python platform with decoupled and combined CI/CD, AWS EC2 hosting and Ansible configuration makes every number in this paper reproducible from one repository with one command.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

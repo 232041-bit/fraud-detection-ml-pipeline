@@ -1,0 +1,39 @@
+# Compiles the IEEE LaTeX manuscript and commits paper/Journal_Manuscript.pdf back to the branch.
+name: Paper (LaTeX build)
+
+on:
+  push:
+    branches: [main, develop, 'feature/**']
+    paths:
+      - 'paper/**.tex'
+      - 'paper/**.bib'
+      - 'paper/figures/**'
+      - '.github/workflows/paper.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  latex:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile main.tex (pdflatex + bibtex)
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: main.tex
+          working_directory: paper
+      - name: Rename to Journal_Manuscript.pdf
+        run: mv paper/main.pdf paper/Journal_Manuscript.pdf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Journal_Manuscript
+          path: paper/Journal_Manuscript.pdf
+      - name: Commit the compiled PDF
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f paper/Journal_Manuscript.pdf
+          git diff --cached --quiet || git commit -m "Build Journal_Manuscript.pdf [skip ci]"
+          git push

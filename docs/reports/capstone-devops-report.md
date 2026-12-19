@@ -3,7 +3,7 @@
 > Coursework: DevOps Lab (Fall 2026), BSSE Semester VII, Capstone Project (PHP + Angular, GitHub Actions, Docker, AWS, Ansible)
 
 **Author:** Amna Arshad (232041) · **Project:** Bank Account Fraud Detection (Logistic Regression + Random Forest, with drift-aware and uncertainty-aware novelties)
-**Repository:** https://github.com/232041-bit/fraud-detection-ml-pipeline · **Live app (AWS EC2):** {{EC2_URL}}
+**Repository:** https://github.com/232041-bit/fraud-detection-ml-pipeline · **Live app (AWS EC2):** http://16.176.149.145
 **Manuscript:** [paper/Journal_Manuscript.pdf](../../paper/Journal_Manuscript.pdf)
 
 ## Links
@@ -14,8 +14,8 @@
 | Pipeline 1: Backend CI (PHP) | https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/workflows/backend-ci.yml |
 | Pipeline 2: Frontend CI (Angular) | https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/workflows/frontend-ci.yml |
 | Pipeline 3: Integration & E2E quality gate | https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/workflows/integration-e2e.yml |
-| Live web interface on EC2 | {{EC2_URL}} |
-| Live PHP API on EC2 | {{EC2_URL}}:8080/api/health |
+| Live web interface on EC2 | http://16.176.149.145 |
+| Live PHP API on EC2 | http://16.176.149.145:8080/api/health |
 | Journal manuscript (PDF + LaTeX source) | [paper/](../../paper/) |
 
 ## Requirements checklist
@@ -33,9 +33,9 @@
 | 3 | REST API + CORS across containers | nginx proxies `/api/*` to `backend-php:8080`. PHP calls `ml-service:5000` with cURL. CORS for origins listed in `CORS_ALLOWED_ORIGINS`, preflight 204 | E2E log: "CORS preflight allows …" |
 | 3 | E2E user & research flows | Register, login, catalog list/detail, prediction with 4 research models, record list/detail/status, auth checks, drift-aware threshold update, logout | [e2e-local-log.txt](../evidence/e2e-local-log.txt), [e2e-ec2-log.txt](../evidence/e2e-ec2-log.txt) |
 | 3 | Combined E2E pipeline gates deploy | `integration-e2e.yml`: Compose up → 28 curl assertions → PHPUnit E2E → pytest in container → Ansible ×2 → `deploy` job with `needs: e2e` | [ci-green-runs.png](../evidence/ci-green-runs.png) |
-| 4 | EC2 provisioning, SSH key pair, Docker | {{EC2_INSTANCE}}; ed25519 key pair `fraud-ec2-key`; Docker Engine + Compose plugin installed by [scripts/ec2-user-data.sh](../../scripts/ec2-user-data.sh) | [aws-ec2.md](../evidence/aws-ec2.md) |
+| 4 | EC2 provisioning, SSH key pair, Docker | t3.small, Ubuntu 24.04 LTS, 20 GiB gp3, ap-southeast-2 (Sydney), `i-078d2ebb822a2c0d1`; ed25519 key pair `fraud-ec2-key`; Docker Engine + Compose plugin installed by [scripts/ec2-user-data.sh](../../scripts/ec2-user-data.sh) | [aws-ec2.md](../evidence/aws-ec2.md) |
 | 4 | Least-privilege Security Group | `fraud-platform-sg`: inbound 22, 80, 443, 8080 only. ML service port 5000 not published | [aws-ec2.md](../evidence/aws-ec2.md) |
-| 4 | Public internet verification | UI, PHP API and predictions reachable on the EC2 public IPv4 | [aws-live-dashboard.png](../evidence/aws-live-dashboard.png) |
+| 4 | Public internet verification | UI, PHP API and predictions reachable on the EC2 public IPv4 | [aws-live-dashboard.jpg](../evidence/aws-live-dashboard.jpg) |
 | 5 | Ansible across all containers | `ansible/inventory.ini` (community.docker.docker connection), `ansible/install_monitoring.yml` (htop, curl, net-tools, procps), idempotent (run 2 `changed=0`) | [ansible-ec2-log.txt](../evidence/ansible-ec2-log.txt) |
 | 5 | LaTeX journal manuscript | IEEEtran journal template (IEEE Access), with the section *System Architecture, DevOps Pipeline & Reproducibility*. Source and compiled PDF are in `paper/` | [paper/Journal_Manuscript.pdf](../../paper/Journal_Manuscript.pdf) |
 
@@ -128,7 +128,25 @@ Full list with links: [ci-runs.txt](../evidence/ci-runs.txt).
 
 ### AWS EC2
 
-{{EC2_RESULTS}}
+Instance `i-078d2ebb822a2c0d1`, t3.small, Ubuntu 24.04.5 LTS, region ap-southeast-2 (Sydney). The free-plan account only allows its home region, so Sydney was used instead of Mumbai. Full details: [aws-ec2.md](../evidence/aws-ec2.md).
+
+| Check | Result |
+|---|---|
+| Cold start `docker compose up -d --build --wait` (builds all 3 images) | 120 s |
+| `docker compose ps` | 3 containers `healthy` on bridge network `fraudnet` |
+| Image sizes (ml / php / frontend) | 754 MB / 713 MB / 93.1 MB, tagged `v1.0.0` and `latest` |
+| E2E smoke test against the public IP | 28/28 assertions passed ([e2e-ec2-log.txt](../evidence/e2e-ec2-log.txt)) |
+| `GET /api/health` from the laptop in Pakistan | median 0.75 s over 10 requests (mostly network round trip to Sydney) |
+| Port 5000 (ML service) from the internet | not reachable, as intended |
+| Ansible on EC2 run 1 / run 2 | `changed=1` / `changed=0` on all 3 containers ([ansible-ec2-log.txt](../evidence/ansible-ec2-log.txt)) |
+
+```
+$ docker compose ps
+NAME                IMAGE                              STATUS                   PORTS
+fraud-backend-php   amna088/fraud-backend-php:v1.0.0   Up 3 minutes (healthy)   0.0.0.0:8080->8080/tcp
+fraud-frontend      amna088/fraud-frontend:v1.0.0      Up 3 minutes (healthy)   0.0.0.0:80->80/tcp
+fraud-ml-service    amna088/fraud-ml-service:v1.0.0    Up 3 minutes (healthy)   5000/tcp
+```
 
 ### Ansible
 
@@ -153,24 +171,32 @@ fraud-ml-service  : ok=5 changed=0 unreachable=0 failed=0
 
 ## Screenshots
 
-{{SCREENSHOTS}}
+![Security group rules and instance details (AWS CloudShell)](../evidence/aws-cloudshell-sg-instance.jpg)
+
+![EC2 instance summary](../evidence/aws-ec2-instance-summary.jpg)
+
+![Live dashboard on EC2](../evidence/aws-live-dashboard.jpg)
+
+![Live prediction on EC2: PHP backend to ML service](../evidence/aws-live-prediction.jpg)
+
+![Ansible run 1 on GitHub Actions](../evidence/ci-ansible-run1.jpg)
 
 ## Live demo for the instructor
 
-1. Open the live URL **{{EC2_URL}}** → **My records** → *Register* a user → **Predict** → *Fraud sample* → *Run local prediction*. The result shows "Saved as record #N by the PHP backend".
+1. Open the live URL **http://16.176.149.145** → **My records** → *Register* a user → **Predict** → *Fraud sample* → *Run local prediction*. The result shows "Saved as record #N by the PHP backend".
 2. **My records** → open the record → change status to `confirmed_fraud`.
 3. **Model catalog** lists the 4 models served by PHP. **Drift monitor** → *Send batch* recalibrates the threshold (Novelty 1).
 4. API from any terminal:
 
 ```powershell
-curl.exe {{EC2_URL}}:8080/api/health
-curl.exe {{EC2_URL}}/api/models
+curl.exe http://16.176.149.145:8080/api/health
+curl.exe http://16.176.149.145/api/models
 ```
 
 5. SSH and Ansible on the instance:
 
 ```powershell
-ssh -i $HOME\.ssh\fraud-ec2-key ubuntu@{{EC2_IP}}
+ssh -i $HOME\.ssh\fraud-ec2-key ubuntu@16.176.149.145
 cd fraud-detection-ml-pipeline ; docker compose ps
 cd ansible ; ansible-playbook -i inventory.ini install_monitoring.yml
 ```
@@ -188,3 +214,5 @@ cd ansible ; ansible-playbook -i inventory.ini install_monitoring.yml
 | `container name "/fraud-frontend" is already in use` | Old Lab 13 containers removed before `docker compose up` |
 | Ansible on the Alpine nginx image: no Python for normal modules | `raw` module with explicit `changed_when` markers. This keeps the playbook idempotent on Debian and Alpine images |
 | LaTeX not installed locally (and no disk space for TeX Live) | `paper.yml` compiles the IEEEtran source on GitHub Actions and commits `Journal_Manuscript.pdf`. The same source compiles on Overleaf |
+| EC2 console showed "Region Asia Pacific (Mumbai) unavailable": the free-plan account is tied to its home region | Deployed in ap-southeast-2 (Sydney). The bootstrap script is region-independent, so nothing else changed |
+| Chrome would not open the plain-HTTP IP address | Checked the live site with curl and the Claude desktop browser; screenshots taken there |

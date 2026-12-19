@@ -1,0 +1,31 @@
+$ BASE_URL=http://16.176.149.145 API_URL=http://16.176.149.145:8080 bash scripts/e2e-smoke.sh
+== E2E against http://16.176.149.145 (UI + /api proxy) and http://16.176.149.145:8080 (PHP API direct)
+  PASS  Angular UI served by nginx (HTTP 200)
+  PASS  index.html contains <app-root>
+  PASS  health status ok (php 8.3.38)
+  PASS  PHP -> ml-service reachable over Docker network
+  PASS  CORS preflight allows http://localhost:4200
+  PASS  register e2e_2840626760 (HTTP 201)
+  PASS  login (HTTP 200)
+  PASS  login with wrong password rejected (HTTP 401)
+  PASS  model catalog lists 4 models
+  PASS  catalog detail (HTTP 200)
+  PASS  predict random_forest (HTTP 200)
+  PASS    random_forest -> APPROVE, p=0.018, record #1
+  PASS  predict logistic_regression (HTTP 200)
+  PASS    logistic_regression -> APPROVE, p=0, record #2
+  PASS  predict deep_ensemble (HTTP 200)
+  PASS    deep_ensemble -> APPROVE, p=0.015, record #3
+  PASS  predict mc_dropout (HTTP 200)
+  PASS    mc_dropout -> APPROVE, p=0.022, record #4
+  PASS  schema validation rejects incomplete input (HTTP 400)
+  PASS  records list has the 4 submitted results
+  PASS  record detail stores input + model result
+  PASS  update record status (HTTP 200)
+  PASS  records require auth (HTTP 401)
+  PASS  research: drift demo batch via PHP (HTTP 200)
+  PASS  research: drift-aware threshold update (Novelty 1) (HTTP 200)
+  PASS    drift_detected=true, threshold 0.3390764753470697 -> 0.2467688580799423
+  PASS  drift reset
+  PASS  logout (HTTP 200)
+== 28 E2E assertions passed

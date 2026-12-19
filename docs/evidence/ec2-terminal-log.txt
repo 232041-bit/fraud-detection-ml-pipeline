@@ -1,0 +1,57 @@
+
+$ hostname
+ip-172-31-45-211
+
+$ lsb_release -ds
+Ubuntu 24.04.5 LTS
+
+$ nproc
+2
+
+$ free -h | head -2
+               total        used        free      shared  buff/cache   available
+Mem:           1.9Gi       887Mi       386Mi       5.3Mi       844Mi       1.0Gi
+
+$ df -h / | tail -1
+/dev/root        19G  8.2G   11G  45% /
+
+$ docker --version
+Docker version 29.10.2, build 57d3ebd
+
+$ docker compose version
+Docker Compose version v5.8.1
+
+compose up -d --build --wait (cold start, incl. image builds): 120 s
+
+$ git log --oneline -1
+55a459b Evidence: CI screenshots, Ansible idempotency log, report PDF builder
+
+$ docker compose ps
+NAME                IMAGE                              COMMAND                  SERVICE       CREATED         STATUS                   PORTS
+fraud-backend-php   amna088/fraud-backend-php:v1.0.0   "docker-php-entrypoi…"   backend-php   3 minutes ago   Up 3 minutes (healthy)   80/tcp, 0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+fraud-frontend      amna088/fraud-frontend:v1.0.0      "/docker-entrypoint.…"   frontend      3 minutes ago   Up 3 minutes (healthy)   0.0.0.0:80->80/tcp, [::]:80->80/tcp
+fraud-ml-service    amna088/fraud-ml-service:v1.0.0    "python ml-service/a…"   ml-service    3 minutes ago   Up 3 minutes (healthy)   5000/tcp
+
+$ docker network ls --filter name=fraudnet
+NETWORK ID     NAME       DRIVER    SCOPE
+2449a1afd004   fraudnet   bridge    local
+
+$ docker images --format "{{.Repository}}:{{.Tag}}  {{.Size}}" | grep fraud
+amna088/fraud-frontend:v1.0.0  93.1MB
+amna088/fraud-ml-service:v1.0.0  754MB
+amna088/fraud-backend-php:v1.0.0  713MB
+
+$ curl -s localhost:8080/api/health | jq -c "{status,service,version,php_version,database,ml:.ml_service.status}"
+{"status":"ok","service":"backend-php","version":"1.0.0","php_version":"8.3.38","database":"ok","ml":"ok"}
+
+$ curl -s -o /dev/null -w "frontend HTTP %{http_code}\n" localhost/
+frontend HTTP 200
+
+$ docker tag amna088/fraud-<svc>:v1.0.0 amna088/fraud-<svc>:latest   # semantic version + latest
+$ docker images | grep fraud
+amna088/fraud-backend-php:latest  d37cfab68414  713MB
+amna088/fraud-backend-php:v1.0.0  d37cfab68414  713MB
+amna088/fraud-frontend:latest  72478c7d9f96  93.1MB
+amna088/fraud-frontend:v1.0.0  72478c7d9f96  93.1MB
+amna088/fraud-ml-service:latest  f7d27ab0ef57  754MB
+amna088/fraud-ml-service:v1.0.0  f7d27ab0ef57  754MB

@@ -154,7 +154,9 @@ Full step-by-step report: [`docs/reports/capstone-devops-report.md`](docs/report
 
 | Item | Value |
 |---|---|
-| Instance | see [docs/evidence/aws-ec2.md](docs/evidence/aws-ec2.md) |
+| Live app | **http://16.176.149.145** (PHP API: http://16.176.149.145:8080/api/health) |
+| Instance | t3.small, Ubuntu 24.04 LTS, 20 GiB gp3, ap-southeast-2 (Sydney), key pair `fraud-ec2-key`. Details: [docs/evidence/aws-ec2.md](docs/evidence/aws-ec2.md) |
+| Results | cold start 120 s · 28/28 E2E assertions on the public IP · Ansible run 1 `changed=1`, run 2 `changed=0` |
 | Security Group inbound | 22/tcp (SSH), 80/tcp (HTTP), 443/tcp (HTTPS), 8080/tcp (PHP API) only |
 | Deploy | `git clone` → `cp .env.example .env` → `docker compose up -d --build --wait` |
 

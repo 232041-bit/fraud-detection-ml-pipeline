@@ -1,0 +1,53 @@
+# Ansible playbook against the running Compose containers, GitHub Actions (ubuntu-latest)
+# Workflow: Integration & E2E (Docker Compose quality gate) #4, commit a749a4c, branch main
+# https://github.com/232041-bit/fraud-detection-ml-pipeline/actions/runs/50506785965/job/155842016921
+
+### Run 1: ansible-playbook -i inventory.ini install_monitoring.yml
+PLAY [Install and verify monitoring tools in all application containers] *******
+
+TASK [Detect the container package manager] ************************************
+ok: [fraud-frontend]
+ok: [fraud-backend-php]
+ok: [fraud-ml-service]
+
+TASK [Fail on unsupported base images] *****************************************
+ok: [fraud-backend-php]
+ok: [fraud-frontend]
+ok: [fraud-ml-service]
+
+TASK [Install missing monitoring packages] *************************************
+changed: [fraud-frontend]
+changed: [fraud-backend-php]
+changed: [fraud-ml-service]
+
+TASK [Verify the tools run] ****************************************************
+ok: [fraud-frontend]
+ok: [fraud-backend-php]
+ok: [fraud-ml-service]
+
+TASK [Report] ******************************************************************
+ok: [fraud-frontend] => {
+    "msg": "fraud-frontend (apk): ['htop: htop 3.4.1-3.4.1', 'curl: curl 8.17.0', 'netstat: /bin/netstat', 'listening sockets: 2']"
+}
+ok: [fraud-backend-php] => {
+    "msg": "fraud-backend-php (apt): ['htop: htop 3.4.1', 'curl: curl 8.14.1', 'netstat: /usr/bin/netstat', 'listening sockets: 2']"
+}
+ok: [fraud-ml-service] => {
+    "msg": "fraud-ml-service (apt): ['htop: htop 3.4.1', 'curl: curl 8.14.1', 'netstat: /usr/bin/netstat', 'listening sockets: 2']"
+}
+
+PLAY RECAP *********************************************************************
+fraud-backend-php : ok=5 changed=1 unreachable=0 failed=0 skipped=0 rescued=0 ignored=0
+fraud-frontend    : ok=5 changed=1 unreachable=0 failed=0 skipped=0 rescued=0 ignored=0
+fraud-ml-service  : ok=5 changed=1 unreachable=0 failed=0 skipped=0 rescued=0 ignored=0
+
+### Run 2 (idempotency check): ansible-playbook -i inventory.ini install_monitoring.yml
+TASK [Install missing monitoring packages] *************************************
+ok: [fraud-frontend]
+ok: [fraud-backend-php]
+ok: [fraud-ml-service]
+...
+PLAY RECAP *********************************************************************
+fraud-backend-php : ok=5 changed=0 unreachable=0 failed=0 skipped=0 rescued=0 ignored=0
+fraud-frontend    : ok=5 changed=0 unreachable=0 failed=0 skipped=0 rescued=0 ignored=0
+fraud-ml-service  : ok=5 changed=0 unreachable=0 failed=0 skipped=0 rescued=0 ignored=0

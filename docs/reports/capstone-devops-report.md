@@ -108,7 +108,23 @@ scripts/e2e-smoke.sh                         -> 28 E2E assertions passed
 
 ### GitHub Actions
 
-{{CI_TABLE}}
+| Workflow | Branch / commit | Result | Duration |
+|---|---|---|---|
+| Backend CI (PHP) #1 | feature/php-backend `21a8cc9` | **failure** at *Validate composer.json*. Only this pipeline was marked failed (isolation) | 16 s |
+| Frontend CI (Angular) #1 | feature/php-backend `21a8cc9` | success (lint, type check, 8 tests, build, image) | 1 min 59 s |
+| Integration & E2E #1 | develop `21a8cc9` | success | 1 min 49 s |
+| Backend CI (PHP) #2, #3 | feature/php-backend, develop `73b2e82` | success (php -l, PHPStan, 17 PHPUnit tests, artifact, image) | 55–60 s |
+| Integration & E2E #2 | develop `73b2e82` | success | 2 min 05 s |
+| Paper (LaTeX build) | feature/php-backend `29e7f72` | success, committed `Journal_Manuscript.pdf` | 1 min 57 s |
+| Integration & E2E #4 | **main** `a749a4c` | success: E2E gate passed → deploy job ran | 2 min 04 s |
+
+Full list with links: [ci-runs.txt](../evidence/ci-runs.txt).
+
+![Backend CI](../evidence/ci-backend-green.jpg)
+
+![Frontend CI](../evidence/ci-frontend-green.jpg)
+
+![Integration gate: deploy needs e2e](../evidence/ci-integration-e2e-gate.jpg)
 
 ### AWS EC2
 
@@ -116,7 +132,24 @@ scripts/e2e-smoke.sh                         -> 28 E2E assertions passed
 
 ### Ansible
 
-{{ANSIBLE_RESULTS}}
+Run on GitHub Actions against the three live containers ([ansible-ci-log.txt](../evidence/ansible-ci-log.txt)):
+
+```
+Run 1  PLAY RECAP
+fraud-backend-php : ok=5 changed=1 unreachable=0 failed=0
+fraud-frontend    : ok=5 changed=1 unreachable=0 failed=0
+fraud-ml-service  : ok=5 changed=1 unreachable=0 failed=0
+  fraud-frontend (apk):    htop 3.4.1, curl 8.17.0, netstat /bin/netstat
+  fraud-backend-php (apt): htop 3.4.1, curl 8.14.1, netstat /usr/bin/netstat
+  fraud-ml-service (apt):  htop 3.4.1, curl 8.14.1, netstat /usr/bin/netstat
+
+Run 2  PLAY RECAP (idempotency)
+fraud-backend-php : ok=5 changed=0 unreachable=0 failed=0
+fraud-frontend    : ok=5 changed=0 unreachable=0 failed=0
+fraud-ml-service  : ok=5 changed=0 unreachable=0 failed=0
+```
+
+![Ansible run 2 idempotent](../evidence/ci-ansible-idempotent-run2.jpg)
 
 ## Screenshots
 

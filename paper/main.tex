@@ -9,6 +9,7 @@
 \usepackage{booktabs}
 \usepackage{multirow}
 \usepackage{array}
+\usepackage{tabularx}
 \usepackage{xcolor}
 \usepackage{url}
 \usepackage{tikz}
@@ -31,128 +32,480 @@
 
 \author{Amna~Arshad%
 \thanks{A. Arshad is with the Department of Creative Technologies, Air University, Islamabad, Pakistan (BS Software Engineering, Registration No. 232041).}%
-\thanks{Code, containers, pipelines and data: \url{https://github.com/232041-bit/fraud-detection-ml-pipeline}.}}
+\thanks{Code, containers, pipelines, result files and data: \url{https://github.com/232041-bit/fraud-detection-ml-pipeline}.}}
 
-\markboth{IEEE Access, Manuscript Draft, December~2026}{Arshad: Drift- and Uncertainty-Aware Fraud Detection as a Reproducible DevOps Platform}
+\markboth{Research Manuscript, December~2026}{Arshad: Drift- and Uncertainty-Aware Fraud Detection as a Reproducible DevOps Platform}
 
 \maketitle
 
 \begin{abstract}
-Fraud models for bank account opening are usually evaluated offline with a single, fixed decision threshold, although applicant behaviour drifts month by month and many applications are too uncertain to decide automatically. We extend a baseline Random Forest and Logistic Regression pipeline on the 1,000,000-application Bank Account Fraud (BAF) benchmark with two contributions: (i) a \emph{drift-aware threshold module} that monitors feature and score distributions with the Population Stability Index and Kolmogorov--Smirnov tests and recalibrates the 5\,\% false-positive-rate (FPR) operating point from delayed labels, optionally per age group; and (ii) an \emph{uncertainty-aware three-way decision policy} that refers cases with high epistemic uncertainty (mutual information) or scores in a grey zone to manual review. On a drifting stream, the drift-aware policy reduces the mean deviation from the FPR target from 2.41\,\% to 0.77\,\% and raises age predictive equality from 0.39 to 0.91; the three-way policy cuts automated errors by 20--41\,\% at a 4--7\,\% review rate. To make the research reproducible and usable, we deliver it as a three-tier platform: an Angular user interface, a PHP~8.3 REST backend for users, sessions, model catalog and prediction records, and an internal Python/Flask inference microservice, each packaged as a Docker image and orchestrated with Docker Compose. Two path-filtered continuous-integration pipelines validate the PHP and Angular tiers independently, a third pipeline starts the whole stack and gates deployment on 28 end-to-end assertions, the platform is hosted on Amazon EC2, and an idempotent Ansible playbook configures every running container.
+Fraud models for bank account opening are usually evaluated offline with one fixed decision threshold, although applicant behaviour drifts from month to month and many applications are too uncertain to decide automatically. This paper studies both problems on the 1,000,000 applications of the Bank Account Fraud (BAF) benchmark. Starting from Random Forest and Logistic Regression baselines, it contributes (i) a drift-aware threshold module that monitors features and scores with the Population Stability Index and the Kolmogorov--Smirnov test and recalibrates the 5\,\% false-positive-rate (FPR) operating point from delayed labels, optionally per age group, and (ii) an uncertainty-aware policy that approves, flags or refers each application to an analyst. On a stream of 20 batches, a fixed threshold never stays within one percentage point of the FPR target, whereas drift-aware recalibration does so in 80\,\% of batches and reduces the mean deviation from 2.41 to 0.87 percentage points; its fair variant reaches 0.77 points and raises age predictive equality from 0.39 to 0.91, at a cost in recall. The three-way policy lowers the number of automated errors by 20--41\,\% while referring 4--7\,\% of applications, assuming that analysts resolve the referred cases correctly. The study is delivered as an Angular, PHP and Python platform with Docker Compose, continuous integration, an Amazon EC2 deployment and idempotent Ansible configuration, so that the experiments and the system can be reproduced from one repository.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Fraud detection, concept drift, uncertainty quantification, three-way decisions, fairness, MLOps, DevOps, Docker Compose, continuous integration, AWS EC2, Ansible, reproducibility.
+Fraud detection, concept drift, uncertainty quantification, three-way decisions, fairness, threshold calibration, MLOps, DevOps, Docker Compose, reproducibility.
 \end{IEEEkeywords}
 
+%% ======================================================================
 \section{Introduction}
-\IEEEPARstart{O}{nline} bank account opening is a frequent entry point for financial fraud: a fraudulent account is later used for money laundering, credit abuse or identity theft. Machine-learning detectors are trained on historical applications and operated at a fixed business constraint, typically a false-positive rate (FPR) of 5\,\% so that legitimate customers are rarely rejected~\cite{jesus2022baf}. Two properties of real operation are usually ignored in offline studies. First, the data distribution drifts~\cite{gama2014drift}: in BAF the fraud prevalence rises from 0.87\,\% to 1.47\,\% between months 2 and 7 and several velocity features shift strongly, so a threshold chosen once no longer meets the FPR constraint. Second, every application is forced into a binary decision, including cases the model barely understands, although in high-stakes finance such cases should go to a human analyst.
+%WC-INTRO
+\IEEEPARstart{O}{nline} account opening allows a customer to obtain a bank account in minutes, without visiting a branch. The same convenience is attractive to criminals. An account opened with a stolen or synthetic identity can be used to receive illegal transfers, to exhaust a credit line or to hide the origin of money, and the damage usually becomes visible only weeks after the account was approved. Fraud detection has therefore been an active field of statistics and machine learning for more than two decades~\cite{bolton2002,ngai2011}, and most banks now score each application automatically before an account is granted.
 
-Our baseline~\cite{nasif2026snn} optimises fair and explainable spiking neural networks on BAF with a temporal split but a fixed threshold. We keep its evaluation protocol and contribute:
-\begin{enumerate}
-\item a drift-aware threshold adaptation module with feature/score drift detection, label feedback, a hybrid quantile estimator and an optional fair (per-age-group) mode;
-\item an uncertainty-aware three-way decision policy (approve / manual review / flag) based on deep ensembles, Monte-Carlo dropout and tree disagreement;
-\item a reproducible multi-technology deployment of the research: PHP backend, Angular frontend and Python inference service in Docker Compose, decoupled and combined GitHub Actions pipelines, AWS EC2 hosting and Ansible configuration management, all versioned in one public repository~\cite{repo}.
-\end{enumerate}
+The learning problem behind such a score is difficult for three reasons. Fraud is rare: in the data used in this paper only about 1.1\,\% of applications are fraudulent, so a model that approves everybody would already be about 99\,\% accurate. Errors are not equally expensive: a missed fraud causes a financial loss, while a false alarm rejects an honest customer. For this reason, detectors are operated under a business constraint, commonly a false-positive rate (FPR) of 5\,\%, and are compared by the recall they reach at that point~\cite{jesus2022baf}. Finally, the problem is not stationary. Customers, products and criminals all change, and the labels that would reveal the change arrive late~\cite{dalpozzolo2018}.
 
+Despite this, a typical offline study follows a simple recipe. A model is trained on past data, one threshold is chosen so that the FPR equals 5\,\%, and a single recall value is reported. Two assumptions are hidden in this recipe. The first is that the threshold remains valid after deployment. In the Bank Account Fraud (BAF) data this is not the case: fraud prevalence rises from 0.87\,\% in month~2 to 1.47\,\% in month~7, and the distribution of the four-week application velocity moves so far that its Population Stability Index (PSI) exceeds 3, although 0.25 is already regarded as a major shift. When a threshold fixed on month~2 is applied to months~3--7, the realised FPR ranges from 6.1\,\% to 9.3\,\% and does not come within one percentage point of the target in any batch. A bank using this model would reject many more honest applicants than it agreed to, and nothing in the system would report it.
+
+The second assumption is that every application should receive an automatic yes or no. A model can be confident in one case and close to guessing in another, yet a binary decision treats both in the same way. Our measurements show how unequal these cases are. When the applications of month~7 are ordered by the uncertainty of the Random Forest, the most certain tenth contains 0.1\,\% wrong decisions and the least certain tenth contains 32.6\,\%. Banks already employ analysts who could examine such cases, but a model that returns only a label does not tell them where to look.
+
+The research gap lies between these observations. Work on BAF has mainly improved the classifier, its fairness or its hyper-parameters; the study that motivated this project optimises a spiking neural network for recall and fairness at a 5\,\% FPR~\cite{nasif2026snn}. Work on concept drift mainly asks when a model should be retrained~\cite{gama2014drift,lu2019drift}, which is expensive and requires many new labels, and pays less attention to the decision threshold, which is cheap to adjust. Work on uncertainty seldom connects its estimates to an operating constraint such as a fixed FPR. In addition, these topics are normally studied in separate experiments whose code is not deployed, so it remains unclear whether the methods can work together in a running system.
+
+This paper addresses the gap with four contributions. The first is a drift-aware threshold module. It compares each incoming batch with a reference distribution through the PSI and the Kolmogorov--Smirnov test, and recalculates the threshold only when the data have shifted or when delayed labels show that the FPR has left its tolerance band. The recalculation combines recent unlabelled scores, which already reflect the shift, with older labelled ones, and leaves the underlying model unchanged. An optional fair mode maintains one threshold for applicants under 50 and another for older applicants.
+
+The second contribution is an uncertainty-aware three-way decision policy. It separates uncertainty that stems from limited model knowledge from uncertainty that belongs to the case itself, and it approves, flags or refers an application accordingly. The policy is calibrated on one month and tested on the next, and it is examined with three different estimators: the trees of a Random Forest, a deep ensemble and Monte-Carlo dropout.
+
+The third contribution is a staged and strictly chronological evaluation on all one million applications. Four experimental stages isolate the baseline, the threshold module, the decision policy and their combination, together with ablation studies, confidence intervals, a sample-size analysis and an explanation of which features drive the model. We report the costs of the proposed methods, including lost recall and analyst workload, as carefully as their benefits.
+
+The fourth contribution is a reproducible implementation. The models are served by a Python service behind a PHP interface and an Angular dashboard, packaged with Docker Compose, checked by automated pipelines and deployed on a cloud server. Fig.~\ref{fig:framework} shows the complete research framework, from the raw data to the deployed platform.
+
+The remainder of the paper is organised as follows. Section~II reviews related work, Section~III describes the methodology, and Section~IV presents the data and the experimental design. Section~V reports the results, Section~VI describes the platform, Section~VII discusses the findings, Section~VIII states the limitations, and Section~IX concludes the paper.
+%WC-END
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+  b/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, minimum height=1.35cm, text width=2.75cm, fill=#1},
+  a/.style={-{Stealth[length=2mm]}, thick}]
+\node[b=blue!8] (d) {\textbf{1. Data}\\BAF base variant\\1,000,000 applications\\31 inputs, months 0--7};
+\node[b=blue!8, right=0.55cm of d] (p) {\textbf{2. Preprocessing}\\chronological split,\\imputation, scaling,\\one-hot encoding};
+\node[b=green!10, right=0.55cm of p] (m) {\textbf{3. Scoring models}\\Random Forest, Logistic\\Regression, HGB, deep\\ensemble, MC dropout};
+\node[b=orange!14, above right=-0.45cm and 0.7cm of m] (n1) {\textbf{4a. Drift-aware threshold}\\PSI + KS monitor, hybrid\\recalibration, fair mode};
+\node[b=orange!14, below right=-0.45cm and 0.7cm of m] (n2) {\textbf{4b. Uncertainty}\\mutual information\\and grey zone};
+\node[b=red!8, right=4.25cm of m] (o) {\textbf{5. Decision}\\APPROVE\\MANUAL REVIEW\\FLAG FRAUD};
+\node[b=gray!12, below=1.35cm of p, text width=5.6cm, minimum height=1.05cm] (e) {\textbf{6. Evaluation in four stages}\\baseline $\to$ drift $\to$ three-way $\to$ combined\\recall, FPR, AUC, predictive equality, review rate};
+\node[b=gray!12, right=1.0cm of e, text width=6.2cm, minimum height=1.05cm] (v) {\textbf{7. Reproducible platform}\\Angular, PHP and Python services, Docker Compose,\\CI pipelines, Amazon EC2, Ansible};
+\draw[a] (d)--(p); \draw[a] (p)--(m);
+\draw[a] (m.east)--(n1.west); \draw[a] (m.east)--(n2.west);
+\draw[a] (n1.east)--(o.west); \draw[a] (n2.east)--(o.west);
+\draw[a] (o.south) |- (v.east);
+\draw[a] (e)--(v);
+\draw[a] (m.south) -- ++(0,-0.72) -| (e.north);
+\draw[a, dashed] (o.north) -- ++(0,1.25) -| node[pos=0.25, above, font=\scriptsize]{delayed fraud labels} (n1.north);
+\end{tikzpicture}
+\caption{High-level view of the complete research framework. Solid arrows show the flow of applications and results; the dashed arrow shows the delayed labels that trigger and support threshold recalibration.}
+\label{fig:framework}
+\end{figure*}
+
+%% ======================================================================
 \section{Related Work}
-\textbf{Fraud detection under drift.} Dal Pozzolo \emph{et al.}~\cite{dalpozzolo2018} show that delayed feedback and concept drift dominate the performance of deployed card-fraud systems. Gama \emph{et al.}~\cite{gama2014drift} survey detection and adaptation strategies; the Population Stability Index (PSI) is the standard drift statistic in credit risk~\cite{yurdakul2019psi}. The BAF suite~\cite{jesus2022baf} was designed to evaluate exactly these effects together with fairness at a fixed FPR.
+%WC-RW
+This section reviews five groups of studies that meet in this paper: fraud detection with machine learning, concept drift, fairness, uncertainty with selective decisions, and the operation of machine-learning systems. Table~\ref{tab:lit} compares the most relevant studies and shows which aspects each of them covers.
 
-\textbf{Uncertainty and selective decisions.} Deep ensembles~\cite{lakshminarayanan2017} and Monte-Carlo dropout~\cite{gal2016dropout} estimate predictive uncertainty; mutual information separates epistemic from aleatoric uncertainty~\cite{houlsby2011bald}. Three-way decision theory~\cite{yao2010threeway} formalises a deferment region between acceptance and rejection.
+\subsection{Machine Learning for Fraud Detection}
+Early reviews already described the features that make fraud detection special. Bolton and Hand~\cite{bolton2002} emphasised that fraudsters adapt to detection methods and that legitimate cases vastly outnumber fraudulent ones. Ngai \emph{et al.}~\cite{ngai2011} organised the data-mining literature on financial fraud into a classification framework and showed that classification is a central technique in the field. Among supervised methods, Bhattacharyya \emph{et al.}~\cite{bhattacharyya2011} compared support vector machines, Random Forests and logistic regression on real card transactions and found Random Forests to be the strongest overall. This result supports our choice of a Random Forest and a Logistic Regression as baselines: the first is a robust non-linear method and the second is an interpretable linear reference.
 
-\textbf{MLOps and reproducibility.} Sculley \emph{et al.}~\cite{sculley2015debt} identify serving, configuration and monitoring as the main sources of technical debt in ML systems; Kreuzberger \emph{et al.}~\cite{kreuzberger2023mlops} define MLOps as CI/CD, orchestration and monitoring around the model, and containers are an established tool for reproducible research~\cite{boettiger2015docker}. We apply these practices to the research artefact itself.
+Class imbalance is a recurring theme. He and Garcia~\cite{he2009} reviewed sampling and cost-sensitive solutions and warned against accuracy as a performance measure, while Saito and Rehmsmeier~\cite{saito2015} showed that precision--recall analysis is more informative than ROC analysis when positives are rare. We therefore weight the classes instead of generating artificial minority samples, and we report average precision and recall at a fixed FPR in addition to the area under the ROC curve.
 
-\section{Dataset and Baseline}
-BAF (base variant) contains 1,000,000 synthetic, privacy-preserving bank-account applications generated from real data, with 31 input features (26 numeric, 5 categorical), the binary target \texttt{fraud\_bool} and a month index 0--7~\cite{jesus2022baf}. Following the baseline, months 0--5 are used for training and months 6--7 for testing. Preprocessing is a single scikit-learn~\cite{pedregosa2011sklearn} pipeline: median imputation and standardisation for numeric columns, most-frequent imputation and one-hot encoding for categorical columns, and class-balanced weights. The threshold of each model is set to reach 5\,\% FPR. Table~\ref{tab:baseline} reports the baselines; age predictive equality is the ratio of the lower to the higher group FPR (1 = equal).
+More complex models have also been explored. Jurgovsky \emph{et al.}~\cite{jurgovsky2018} modelled the sequence of card transactions with recurrent networks and observed that these networks and Random Forests detect partly different frauds. Carcillo \emph{et al.}~\cite{carcillo2021} added unsupervised outlier scores to a supervised classifier. Both ideas rely on a history of transactions for each card, which does not exist when a new customer applies for a first account. For independent rows of tabular data, Grinsztajn \emph{et al.}~\cite{grinsztajn2022} found that tree-based models remain very competitive with deep networks. These studies concentrate on ranking quality. They do not examine whether a threshold selected offline continues to satisfy its constraint, which is the question addressed here.
+
+The study closest to our application is that of Nasif \emph{et al.}~\cite{nasif2026snn}, who combine a population-coded spiking neural network with a reinforcement-guided hyper-heuristic optimiser on BAF. They report 90.8\,\% recall at a 5\,\% FPR and more than 98\,\% predictive equality. That recall is far higher than the 46.8\,\% of our Random Forest, and we do not claim to improve on it. We have not reproduced their network, and the two figures come from different models and training procedures. Our work instead asks what happens around a scoring model after its threshold has been set, a question that applies to any scorer, including theirs.
+
+\subsection{Concept Drift and Threshold Validity}
+Concept drift means that the relation between inputs and target, or the distribution of the inputs, changes over time. Gama \emph{et al.}~\cite{gama2014drift} described the main types of drift and the strategies for adapting to them, and Lu \emph{et al.}~\cite{lu2019drift} organised later work into drift detection, understanding and adaptation. In both surveys, adaptation mostly means updating or replacing the model. In fraud detection the difficulty is greater because true labels arrive late. Dal Pozzolo \emph{et al.}~\cite{dalpozzolo2014} reported practical lessons on imbalance, non-stationarity and assessment, and later formalised the realistic setting in which only a few alerts are checked quickly while the remaining labels are delayed~\cite{dalpozzolo2018}. We adopt the same principle by releasing the labels of a batch only after the following batch has been scored.
+
+Detecting a shift is a statistical question of its own. The two-sample Kolmogorov--Smirnov (KS) test compares empirical distributions~\cite{massey1951}, and the PSI is widely used to monitor credit-risk models. Yurdakul and Naranjo~\cite{yurdakul2020psi} analysed the statistical behaviour of the PSI and showed that its value depends on sample size and number of bins, so that the usual cut-off values are conventions and not formal tests. Rabanser \emph{et al.}~\cite{rabanser2019} compared methods for detecting dataset shift and stressed that detecting a shift is not the same as knowing whether it is harmful. This distinction guides our design. We combine the PSI with the effect size and the significance of the KS test, and we also monitor the realised FPR, because a feature can move strongly without affecting the score. Section~V shows a clear example of this effect.
+
+\subsection{Fairness in Fraud Detection}
+A detector that satisfies a global FPR can still treat groups differently. Jesus \emph{et al.}~\cite{jesus2022baf} published the BAF suite to make such effects measurable on realistic, large, imbalanced and time-dependent data, with age as a protected attribute. Pombal \emph{et al.}~\cite{pombal2022} showed that unfairness in fraud detection results from an interaction between the type of bias in the data and the model, so that no single remedy works in all cases. Cruz \emph{et al.}~\cite{cruz2023fairgbm} integrated fairness constraints into the training of gradient-boosted trees. Chouldechova~\cite{chouldechova2017} proved that several fairness criteria cannot hold simultaneously when the base rates of the groups differ, which is the case in BAF, where applicants aged 50 or older have a higher fraud rate.
+
+These studies treat fairness as a property of the trained model. Our fair mode is a post-processing step that adjusts one threshold per age group each time the system is recalibrated. It therefore requires no retraining, and it restores equal FPRs repeatedly instead of once. The impossibility result also explains why this gain has a price, which we report in the form of reduced recall.
+
+\subsection{Uncertainty and Selective Decisions}
+Allowing a classifier to abstain is an old idea. Chow~\cite{chow1970} derived the optimal trade-off between errors and rejections when the class probabilities are known. Yao~\cite{yao2010threeway} described three-way decisions with acceptance, rejection and deferment, which correspond closely to approving, flagging and reviewing an application. Geifman and El-Yaniv~\cite{geifman2017} extended selective classification to deep networks by choosing a confidence threshold for a desired level of risk.
+
+These approaches need a good measure of confidence. Lakshminarayanan \emph{et al.}~\cite{lakshminarayanan2017} obtained it from independently trained networks, and Gal and Ghahramani~\cite{gal2016dropout} from repeated predictions with active dropout. The mutual information used by Houlsby \emph{et al.}~\cite{houlsby2011bald} for active learning isolates the disagreement between model versions, and H\"ullermeier and Waegeman~\cite{hullermeier2021} explain why this epistemic part should be distinguished from the aleatoric part, which more data cannot remove. Ovadia \emph{et al.}~\cite{ovadia2019} showed that the quality of uncertainty estimates degrades under dataset shift and that ensembles are comparatively robust. This finding matters for our setting, because the policy is calibrated in one month and used in the next.
+
+In fraud detection, the question of who should decide has been studied as learning to defer. Alves \emph{et al.}~\cite{alves2023fifar} extended BAF with the predictions of synthetic fraud analysts who have limited capacity. Their data support the assignment of cases to individual experts. Our policy is simpler: it decides only whether a human should look at a case, needs no record of analyst decisions, and can be calibrated from model outputs and one month of labels.
+
+\subsection{Operating and Reproducing Machine-Learning Systems}
+A model is a small part of a production system. Sculley \emph{et al.}~\cite{sculley2015debt} identified configuration, data dependencies and monitoring as sources of hidden technical debt, and Kreuzberger \emph{et al.}~\cite{kreuzberger2023mlops} described MLOps as a combination of automation, orchestration, versioning and monitoring. Boettiger~\cite{boettiger2015docker} argued that containers make computational research easier to repeat because they preserve the software environment. These works offer principles and architectures, but they do not evaluate a particular decision method. Conversely, most papers on fraud detection stop at offline metrics. We connect the two sides by exposing the drift monitor and the three-way policy as services of a tested and containerised application.
+
+\subsection{Position of This Work}
+Three differences follow from the comparison in Table~\ref{tab:lit}. First, we adapt the threshold and not the model, which makes the reaction to drift inexpensive and applicable to any scorer. Second, we link uncertainty to the same 5\,\% FPR constraint that governs the automatic decision, and we test the interaction of both methods under drift. Third, we evaluate the methods chronologically and deliver them in a system that other researchers can start and inspect. Our aim is not a new classifier with a higher AUC, but a decision layer that keeps an existing classifier within its operating limits.
+%WC-END
+
+\begin{table*}[!t]
+\caption{Comparative review of the most relevant studies ($\checkmark$ = addressed as a main topic, -- = not a main topic)}
+\label{tab:lit}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.75cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}X>{\centering\arraybackslash}p{0.8cm}>{\centering\arraybackslash}p{1.0cm}>{\centering\arraybackslash}p{1.15cm}>{\raggedright\arraybackslash}p{4.4cm}}
+\toprule
+Study & Data / setting & Main approach & Drift & Fairness & Deferral & Difference from this work\\
+\midrule
+Bhattacharyya \emph{et al.}~\cite{bhattacharyya2011} & Card transactions & Comparison of SVM, Random Forest and logistic regression & -- & -- & -- & Compares classifiers, not decision thresholds\\
+Dal Pozzolo \emph{et al.}~\cite{dalpozzolo2018} & Card transactions, delayed labels & Separate learning from quick feedback and delayed samples & $\checkmark$ & -- & -- & Updates the model; we update the threshold\\
+Jurgovsky \emph{et al.}~\cite{jurgovsky2018} & Card transaction sequences & Recurrent networks compared with Random Forest & -- & -- & -- & Needs customer history, absent at account opening\\
+Carcillo \emph{et al.}~\cite{carcillo2021} & Card transactions & Unsupervised outlier scores added to a classifier & -- & -- & -- & Improves scores, no operating-point control\\
+Jesus \emph{et al.}~\cite{jesus2022baf} & BAF, account opening & Benchmark suite with bias and temporal change & $\checkmark$ & $\checkmark$ & -- & Provides data and protocol, no adaptive threshold\\
+Pombal \emph{et al.}~\cite{pombal2022} & Account-opening fraud & Analysis of data bias and model interaction & -- & $\checkmark$ & -- & Analyses unfairness, no online correction\\
+Cruz \emph{et al.}~\cite{cruz2023fairgbm} & Account opening and public data & Gradient boosting with fairness constraints & -- & $\checkmark$ & -- & Fairness during training; ours after training\\
+Geifman and El-Yaniv~\cite{geifman2017} & Image classification & Selective classification with a target risk & -- & -- & $\checkmark$ & No FPR constraint and no drift\\
+Alves \emph{et al.}~\cite{alves2023fifar} & BAF with synthetic analysts & Data for learning to defer under capacity limits & -- & $\checkmark$ & $\checkmark$ & Needs analyst predictions; ours does not\\
+Nasif \emph{et al.}~\cite{nasif2026snn} & BAF & Spiking network with guided hyper-parameter search & -- & $\checkmark$ & -- & Stronger classifier; no drift adaptation or referral\\
+\textbf{This work} & BAF, all 1,000,000 rows & Adaptive threshold and three-way policy around a scorer & $\checkmark$ & $\checkmark$ & $\checkmark$ & Combined, chronologically tested and deployed\\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+%% ======================================================================
+\section{Methodology}
+The methodology follows the numbered blocks of Fig.~\ref{fig:framework}. An application is represented by a feature vector $x$ and a label $y\in\{0,1\}$, where $y=1$ denotes fraud. A scoring model $s(x)\in[0,1]$ ranks the applications, and a decision rule converts the score into an action. Both proposed methods act on the decision rule and leave the scoring model unchanged.
+
+\subsection{Preprocessing}
+All transformations are part of a single pipeline that is fitted on the training months only and then stored together with the model. This prevents information from later months from entering the training data, and it guarantees that the deployed service applies exactly the same operations as the experiments. The 26 numeric inputs pass through median imputation and are divided by their standard deviation. Scaling is irrelevant for the trees but necessary for the linear and neural models, whose optimisation depends on the scale of the inputs. The five categorical inputs pass through most-frequent imputation and one-hot encoding, and a category that was not seen during training is encoded as zeros so that the service does not fail on new values.
+
+The data contain no empty cells, so both imputers act only as a safeguard for the deployed service. BAF encodes missing information with negative values instead: 71.3\,\% of the previous-address durations and 25.4\,\% of the bank-relationship durations are negative. We keep these values because the absence of a previous address may itself be informative. The scikit-learn library~\cite{pedregosa2011sklearn} is used for all steps.
+
+\subsection{Baseline Scoring Models}
+Two baselines are trained on months 0--5. Logistic Regression estimates the fraud probability as
+\begin{equation}
+s(x)=\frac{1}{1+\exp\!\left(-(w^{\top}x+b)\right)},
+\end{equation}
+and serves as a transparent linear reference. It is fitted with the SAGA solver for at most 20 passes over the data. The Random Forest~\cite{breiman2001} averages $M=120$ decision trees,
+\begin{equation}
+s(x)=\frac{1}{M}\sum_{m=1}^{M}p_m(x),
+\end{equation}
+where $p_m(x)$ is the fraud share in the leaf reached by $x$ in tree $m$. The depth is limited to 18 and each leaf contains at least five samples, which limits memorisation of individual frauds, and each split considers $\sqrt{d}$ of the $d$ encoded features to reduce the correlation between trees. The forest was chosen as the main deployed model because it captures interactions without manual feature design and because its individual trees provide a natural source of disagreement for the second contribution.
+
+Class imbalance is handled by cost-sensitive learning~\cite{he2009}. A sample of class $c$ receives the weight $w_c=n/(2n_c)$, where $n_c$ is the number of samples of class $c$ among $n$; the forest recomputes these weights for each bootstrap sample. We preferred weighting to synthetic oversampling because it adds no artificial applicants. Since weighting distorts the probability scale, a threshold of 0.5 has no special meaning, and the threshold is instead placed at the $(1-\alpha)$ quantile of the scores of legitimate applications, with $\alpha=0.05$.
+
+\subsection{Drift Monitoring}
+The monitor stores a reference for every input except the month index, which changes by definition, and for the model score. For numeric inputs the reference consists of decile bins and a sample of 5,000 values. For categorical inputs and inputs with at most 12 distinct values it consists of category shares. For each incoming batch the PSI~\cite{yurdakul2020psi} is computed as
+\begin{equation}
+\mathrm{PSI}=\sum_{b}(a_b-e_b)\ln\frac{a_b}{e_b},
+\label{eq:psi}
+\end{equation}
+where $e_b$ and $a_b$ are the expected and observed shares in bin $b$. Numeric inputs are also compared by the two-sample KS statistic~\cite{massey1951}
+\begin{equation}
+D=\sup_{v}\left|F_{\mathrm{ref}}(v)-F_{\mathrm{new}}(v)\right|,
+\end{equation}
+where $F_{\mathrm{ref}}$ and $F_{\mathrm{new}}$ are the empirical distribution functions.
+
+A feature is marked as drifted if $\mathrm{PSI}\geq0.10$, or if $D\geq0.10$ with $p<0.01$. The additional condition on $D$ is important because batches contain tens of thousands of rows, so that even negligible differences would be statistically significant. Drift of the batch is declared if at least three features have drifted, if one drifted feature reaches $\mathrm{PSI}\geq0.25$, or if the score itself has drifted under the same rule as a feature. This combination reacts to one severe change as well as to several moderate ones.
+
+\subsection{Drift-Aware Threshold Recalibration}
+Recalibration starts when drift is declared or when the labels of an earlier batch reveal that the realised FPR deviates from $\alpha$ by more than one percentage point. The task is to find a threshold for the current population although only older data have labels. Let $\pi$ be the fraud prevalence and $r$ the recall at the operating point, both estimated from the two most recent labelled batches. The share of all traffic that lies above the desired threshold is then
+\begin{equation}
+a=\alpha(1-\pi)+r\pi,
+\label{eq:share}
+\end{equation}
+because it consists of a fraction $\alpha$ of the legitimate and a fraction $r$ of the fraudulent applications. The $(1-a)$ quantile of the two most recent unlabelled score batches gives an estimate $t_{\mathrm{unl}}$ that already reflects the shift. A second estimate, $t_{\mathrm{lab}}$, is the $(1-\alpha)$ quantile of the labelled legitimate scores, which is direct but older. The two are blended as
+\begin{equation}
+t=\left(1-\tfrac{\omega}{2}\right)t_{\mathrm{unl}}+\tfrac{\omega}{2}\,t_{\mathrm{lab}},\qquad \omega=\min\!\left(1,\tfrac{n_{\mathrm{neg}}}{8000}\right),
+\label{eq:blend}
+\end{equation}
+where $n_{\mathrm{neg}}$ is the number of labelled legitimate cases. The label-based estimate therefore never receives more than half of the weight. Equations~(\ref{eq:share}) and~(\ref{eq:blend}) are part of the proposed method. After recalibration, the reference of the monitor is replaced by the most recent batch, so that later alarms indicate new changes and not the same old one.
+
+In fair mode the procedure runs separately for applicants younger than 50 and for those aged 50 or older. Fairness is measured by predictive equality~\cite{chouldechova2017,pombal2022}, here expressed as the ratio
+\begin{equation}
+\mathrm{PE}=\frac{\min_g \mathrm{FPR}_g}{\max_g \mathrm{FPR}_g},
+\end{equation}
+which equals one when legitimate applicants of both groups are flagged equally often.
+
+\subsection{Uncertainty Estimation}
+An uncertainty estimator returns $M$ fraud probabilities $p_1,\dots,p_M$ for the same application. Three estimators are compared, because a result obtained with only one of them might depend on its particular construction. The first uses the 120 trees of the deployed forest and requires no additional training. The second is a deep ensemble~\cite{lakshminarayanan2017} of five multilayer perceptrons with hidden layers of 64 and 32 units, each trained with its own initialisation and its own sample of legitimate cases. The third is one network of the same size with a dropout rate of 0.2 that stays active during $T=30$ prediction passes~\cite{gal2016dropout}. The neural models are trained on all frauds of months 0--5 and ten legitimate applications per fraud, which keeps training feasible and exposes each mini-batch to enough frauds.
+
+With the mean $\bar p$ and the binary entropy $H(p)=-p\log_2p-(1-p)\log_2(1-p)$, the total uncertainty $H(\bar p)$ can be separated into an aleatoric part, the mean entropy of the members, and an epistemic part, the mutual information~\cite{houlsby2011bald,hullermeier2021}
+\begin{equation}
+I=H(\bar p)-\frac{1}{M}\sum_{m=1}^{M}H(p_m).
+\label{eq:mi}
+\end{equation}
+The value of $I$ is high when individual members are confident but contradict each other. We use it as the main criterion because it identifies cases that the model has not learned well, and we test the alternatives in an ablation study.
+
+\subsection{Three-Way Decision Policy}
+The policy converts the mean score and the epistemic uncertainty into one of three actions, in the sense of three-way decision theory~\cite{yao2010threeway}:
+\begin{equation}
+\delta(x)=
+\begin{cases}
+\text{flag fraud}, & \bar p\geq t_{\mathrm{fraud}}\ \text{and}\ I\leq u_{\max},\\
+\text{approve}, & \bar p<t_{\mathrm{low}}\ \text{and}\ I\leq u_{\max},\\
+\text{manual review}, & \text{otherwise}.
+\end{cases}
+\end{equation}
+The threshold $t_{\mathrm{fraud}}$ is the 5\,\% FPR threshold. The lower limit $t_{\mathrm{low}}$ is set so that the grey zone below $t_{\mathrm{fraud}}$ contains 3\,\% of the calibration traffic, and $u_{\max}$ is the 98th percentile of $I$. These budgets were fixed at small values because analyst time is limited, and Section~V studies other budgets. For a given $t_{\mathrm{fraud}}$, the automatic flags are a subset of the flags of the binary rule, so the automated FPR cannot exceed the binary one. When both methods are combined, the drift module supplies $t_{\mathrm{fraud}}$, and $t_{\mathrm{low}}$ is scaled by the same factor.
+
+%% ======================================================================
+\section{Dataset and Experiments}
+\subsection{Dataset}
+The experiments use the base variant of the BAF suite~\cite{jesus2022baf}, a privacy-preserving synthetic data set that was generated from real account-opening applications. It contains 1,000,000 applications, 11,029 of which are fraudulent. Each row has 31 inputs, five categorical and 26 numeric, the latter including a month index from 0 to 7. The inputs describe the applicant (income, age, employment and housing status), the application (requested credit limit, payment plan, channel), the device and session (operating system, session length) and aggregated activity (application velocity over 6 hours, 24 hours and 4 weeks). Our copy contains no duplicate rows. Table~\ref{tab:data} shows the monthly composition. Prevalence falls until month~2 and then rises every month, so the later months differ from the earlier ones in exactly the way that challenges a fixed threshold. Applicants aged 50 or older represent 18.3\,\% of the data and have a fraud rate of 2.34\,\%, compared with 0.83\,\% for younger applicants.
 
 \begin{table}[!t]
-\caption{Baseline models on the unseen months 6--7 (5\,\% FPR)}
-\label{tab:baseline}
+\caption{Monthly composition of the data and role in the experiments}
+\label{tab:data}
 \centering
-\begin{tabular}{lccc}
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{crrcll}
 \toprule
-Model & ROC-AUC & Recall@5\%FPR & Pred.\ equality (age)\\
+Month & Rows & Frauds & Rate & Stages 1,3,4 & Stage 2\\
 \midrule
-Random Forest & 0.870 & 0.468 & 0.378\\
-Logistic Regression & 0.865 & 0.462 & 0.397\\
+0 & 132,440 & 1,500 & 1.13\,\% & training & training\\
+1 & 127,620 & 1,198 & 0.94\,\% & training & training\\
+2 & 136,979 & 1,198 & 0.87\,\% & training & threshold\\
+3 & 150,936 & 1,392 & 0.92\,\% & training & stream\\
+4 & 127,691 & 1,452 & 1.14\,\% & training & stream\\
+5 & 119,323 & 1,411 & 1.18\,\% & training & stream\\
+6 & 108,168 & 1,450 & 1.34\,\% & calibration* & stream\\
+7 & 96,843 & 1,428 & 1.47\,\% & test & stream\\
+\midrule
+Total & 1,000,000 & 11,029 & 1.10\,\% & & \\
 \bottomrule
+\multicolumn{6}{l}{* Stage 1 evaluates the baselines on months 6 and 7 together.}
 \end{tabular}
 \end{table}
 
-\section{Proposed Methods}
-\subsection{Novelty 1: Drift-Aware Threshold Adaptation}
-A \emph{drift monitor} stores, for every feature and for the model score, decile bins and a reference sample. For each incoming micro-batch it computes
-\begin{equation}
-\mathrm{PSI} = \sum_{b}(a_b - e_b)\,\ln\frac{a_b}{e_b},
-\end{equation}
-with expected and actual bin shares $e_b$, $a_b$ (stable $<0.10$, major $\geq 0.25$), and the two-sample Kolmogorov--Smirnov statistic $D$ (drift if $D\geq0.10$ and $p<0.01$). Drift is declared if at least three features drift, any feature has $\mathrm{PSI}\geq0.25$ or the score drifts. When delayed labels arrive, the realised FPR is checked; a deviation larger than $\pm1$ percentage point also triggers recalibration.
+\subsection{Justification of the Sample Size}
+All 1,000,000 applications are used, and no subset is drawn for the baselines or the evaluation. The decisive quantity in this problem is not the number of rows but the number of frauds. The training months contain 794,989 rows but only 8,151 frauds, and a batch of the drift experiment contains roughly 350 of them. A smaller sample would leave too few frauds per month and age group to measure a change in FPR or recall reliably, and it would have to be drawn from every month to preserve the drift under study.
 
-Recalibration uses a hybrid quantile estimator. With estimated prevalence $\pi$ and recall $r$ at the operating point, the expected share of traffic above the threshold is $a = 0.05(1-\pi) + r\pi$; the new threshold is the $(1-a)$ quantile of recent \emph{unlabelled} scores, blended with the label-based quantile of negatives once enough labelled negatives exist. In fair mode the estimator runs separately for applicants under and over 50, which enforces predictive equality by construction. After each recalibration the monitor is re-anchored to the new data so that later alarms measure new change.
-
-\subsection{Novelty 2: Uncertainty-Aware Three-Way Decisions}
-Each scorer returns $M$ member probabilities $p_1,\dots,p_M$: 120 trees of the Random Forest, a deep ensemble of five MLPs, or $T=30$ Monte-Carlo dropout passes of one MLP. With $\bar p$ the mean and $H(\cdot)$ the binary entropy, the epistemic uncertainty is the mutual information
-\begin{equation}
-I = H(\bar p) - \frac{1}{M}\sum_{m=1}^{M} H(p_m).
-\end{equation}
-The policy, calibrated on month 6, flags fraud if $\bar p \geq t_{\text{fraud}}$ (the 5\,\%-FPR threshold) and $I \leq u_{\max}$, approves if $\bar p < t_{\text{low}}$ and $I\leq u_{\max}$, and otherwise refers the case to manual review. The grey zone $[t_{\text{low}}, t_{\text{fraud}})$ covers 3\,\% of traffic and $u_{\max}$ is the 98th percentile of $I$. Automatic flags are a subset of the binary flags, so the automated FPR never exceeds the binary FPR.
-
-\section{Experimental Results}
-\subsection{Drift-aware threshold}
-A model trained on months 0--1 with its threshold fixed on month 2 scores months 3--7 as 20 micro-batches with one-batch label delay (Table~\ref{tab:drift}, Fig.~\ref{fig:drift}). The static threshold never stays within $\pm1$\,pp of the 5\,\% target; drift-triggered recalibration does so in 80\,\% of batches with three times fewer recalibrations than recalibrating every batch, and the fair variant raises predictive equality from 0.39 to 0.91. On the deployed Random Forest (month 6$\to$7), drift lowers the static FPR to 2.97\,\% and wastes recall; recalibration restores 4.67\,\% FPR and recovers 10\,pp of recall (37.0\,\%$\to$47.0\,\%).
+To check whether this choice matters, we retrained the Random Forest with identical settings on stratified fractions of the training months and evaluated each model on the complete months 6--7. Table~\ref{tab:size} contains the result. The AUC grows from 0.849 with 5\,\% of the training data to 0.870 with all of it. Recall improves up to about 200,000 rows and then stays near 47\,\%, where the remaining differences lie within the sampling error reported in Section~V. A subset of 200,000 to 400,000 rows would thus have been acceptable for the ranking model alone. We nevertheless use all rows, because the forest can be trained on them within minutes, because the full data give the highest AUC, and because the drift and fairness analyses divide the data further by month, batch and age group.
 
 \begin{table}[!t]
-\caption{Long drifting stream, months 3--7 (20 batches)}
-\label{tab:drift}
-\centering
-\setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{lcccc}
-\toprule
-Policy & $|\mathrm{FPR}-5\%|$ & Within $\pm$1pp & PE (age) & Recal.\\
-\midrule
-Static (baseline) & 2.41\,\% & 0\,\% & 0.387 & 0\\
-Drift-aware & 0.87\,\% & 80\,\% & 0.364 & 6\\
-Drift-aware + fair & \textbf{0.77\,\%} & 80\,\% & \textbf{0.906} & 6\\
-Every batch (ablation) & 0.78\,\% & 80\,\% & 0.362 & 18\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\begin{figure}[!t]
-\centering
-\includegraphics[width=\columnwidth]{figures/drift_fpr_stream.png}
-\caption{Realised FPR per micro-batch for the static and drift-aware policies (target 5\,\%).}
-\label{fig:drift}
-\end{figure}
-
-\subsection{Three-way decisions}
-Calibrated on month 6 and tested on the untouched month 7 (Table~\ref{tab:unc}, Fig.~\ref{fig:unc}), the three-way policy reduces automated errors by 41.3\,\% (Random Forest), 30.8\,\% (MC dropout) and 20.0\,\% (deep ensemble), while the share of fraud that is flagged or referred rises by 11--14\,pp. Errors concentrate in the most uncertain decile: the binary error rate of the Random Forest is 0.1\,\% in the most certain decile and 32.6\,\% in the least certain one. Combining both novelties keeps the deep ensemble's automated FPR under the 5\,\% constraint after drift (5.33\,\%$\to$4.42\,\%).
-
-\begin{table}[!t]
-\caption{Three-way decisions on month 7}
-\label{tab:unc}
+\caption{Effect of the training sample size on the Random Forest, mean over the runs (test: all 205,011 applications of months 6--7)}
+\label{tab:size}
 \centering
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{lcccc}
+\footnotesize
+\begin{tabular}{lrrccc}
 \toprule
-Model & Auto errors & Change & Review & Recall\\
+Fraction & Rows & Frauds & Runs & ROC-AUC & Recall@5\%FPR\\
 \midrule
-Random Forest & 3736$\to$2193 & $-41.3\,\%$ & 4.2\,\% & 37.0$\to$50.4\,\%\\
-Deep Ensemble & 6902$\to$5522 & $-20.0\,\%$ & 6.5\,\% & 58.9$\to$69.6\,\%\\
-MC Dropout & 5368$\to$3716 & $-30.8\,\%$ & 6.8\,\% & 52.4$\to$65.5\,\%\\
+5\,\% & 39,751 & 409 & 3 & 0.849 & 44.0\,\%\\
+10\,\% & 79,498 & 815 & 3 & 0.855 & 44.9\,\%\\
+25\,\% & 198,749 & 2,039 & 2 & 0.865 & 47.0\,\%\\
+50\,\% & 397,495 & 4,076 & 1 & 0.866 & 46.5\,\%\\
+100\,\% (used) & 794,989 & 8,151 & 1 & \textbf{0.870} & 46.8\,\%\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\begin{figure}[!t]
-\centering
-\includegraphics[width=\columnwidth]{figures/uncertainty_tradeoff.png}
-\caption{Automated error rate versus manual-review budget for the three uncertainty estimators.}
-\label{fig:unc}
-\end{figure}
+\subsection{Experimental Procedure}
+The evaluation consists of four successive stages, summarised in Table~\ref{tab:stages}. Each stage changes one element of the previous one, so that an observed effect can be attributed to that element. In all stages the training data precede the calibration data, which precede the test data; no random split across months is used, because it would allow the model to learn from the future.
 
-\section{System Architecture, DevOps Pipeline \& Reproducibility}
+\begin{table*}[!t]
+\caption{The four experimental stages}
+\label{tab:stages}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{lXlllX}
+\toprule
+Stage & Purpose & Training & Calibration & Evaluation & What changes compared with the previous stage\\
+\midrule
+1. Baseline & Establish ranking quality and the 5\,\% FPR operating point & months 0--5 & -- & months 6--7 & Reference: fixed threshold and binary decision\\
+2. Drift-aware threshold & Measure whether the FPR stays at its target over time & months 0--1 & month 2 & months 3--7, 20 batches & The threshold becomes adaptive; decisions stay binary\\
+\quad 2b. Deployed forest & Repeat with the deployed model & months 0--5 & month 6 & month 7, 8 batches & Same policy, different scorer\\
+3. Three-way policy & Measure whether uncertainty identifies wrong decisions & months 0--5 & month 6 & month 7 & Decisions gain a review option; threshold stays fixed\\
+4. Combination & Test whether both methods work together & months 0--5 & month 6 & month 7, 8 batches & Adaptive threshold and review option together\\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+In the first stage the two baselines are compared on 205,011 unseen applications. Following the usual BAF measure, the threshold is placed at exactly 5\,\% FPR on the evaluation months. The recall of this stage is therefore a property of the ranking and describes an ideal threshold; it is not the performance that a deployed threshold would achieve. The later stages remove this idealisation.
+
+The second stage simulates operation. A histogram-based gradient boosting model~\cite{friedman2001} with 200 iterations, a learning rate of 0.08 and at most 31 leaves is trained on the first two months only, so that five months remain as a long stream. This model was selected because it trains quickly on 260,060 rows and gives a strong ranking (AUC 0.88--0.91 in months 3--7), which ensures that the observed problems are caused by the threshold and not by a weak scorer. Each month is divided into four batches of about 24,000 to 38,000 applications. A batch is always scored with information from earlier batches, and its labels become available only after the next batch has been scored. Four policies are compared: a static threshold, the drift-aware policy, its fair variant, and an ablation that recalibrates before every batch. Stage 2b repeats the test with the deployed Random Forest on eight batches of month~7.
+
+The third stage calibrates the three-way policy for each uncertainty estimator on month~6 and applies it unchanged to month~7. The binary rule with the same score and threshold is the control. Nine ablation settings cross three uncertainty measures with three referral rules, and a further sweep varies the review budget. The fourth stage divides month~7 into eight batches and lets the drift module update the thresholds of the three-way policy.
+
+\subsection{Evaluation Measures and Environment}
+We report ROC-AUC and average precision for ranking, recall and precision at the operating point, the absolute deviation of the FPR from 5\,\%, the share of batches within one percentage point of the target, and predictive equality. For the three-way policy, the automated error count contains only decisions made without an analyst. Automated recall counts frauds that are flagged automatically, and assisted recall also counts frauds sent to review; the latter assumes that the analyst recognises every referred fraud. The 95\,\% confidence intervals of the baselines come from 300 bootstrap samples drawn separately from fraudulent and legitimate cases. All experiments use Python 3.12, scikit-learn 1.9.1 and fixed random seeds.
+
+%% ======================================================================
+\section{Results and Model Evaluation}
+\subsection{Stage 1: Baseline Models}
+Table~\ref{tab:baseline} compares the baselines. The Random Forest reaches an AUC of 0.870 and the Logistic Regression 0.865. The paired bootstrap difference in AUC is 0.006 with a 95\,\% interval from 0.001 to 0.011, so the forest ranks slightly better. The difference in recall, 46.8\,\% against 46.2\,\%, is not reliable, because its interval ranges from $-1.0$ to $+2.2$ percentage points. The Logistic Regression even has a marginally higher average precision. The baselines should therefore be regarded as nearly equivalent at the 5\,\% operating point.
+
+\begin{table}[!t]
+\caption{Baseline models on the unseen months 6--7, threshold at 5\,\% FPR (95\,\% bootstrap intervals in brackets)}
+\label{tab:baseline}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular}{lcc}
+\toprule
+Measure & Random Forest & Logistic Regression\\
+\midrule
+ROC-AUC & \textbf{0.870} [.865, .876] & 0.865 [.858, .871]\\
+Average precision & 0.125 & \textbf{0.132}\\
+Recall & \textbf{46.8\,\%} [45.1, 48.6] & 46.2\,\% [44.5, 48.1]\\
+Precision & \textbf{11.8\,\%} & 11.6\,\%\\
+True positives & 1,348 & 1,330\\
+False negatives & 1,530 & 1,548\\
+False positives & 10,107 & 10,107\\
+FPR, age $<50$ & 3.9\,\% & 4.0\,\%\\
+FPR, age $\geq50$ & 10.4\,\% & 10.1\,\%\\
+Predictive equality & 0.378 & \textbf{0.397}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The forest was selected for deployment for two reasons that follow from the data and from the purpose of the system. Fraud in BAF depends on combinations, for example of housing status, device and address history, which trees can represent directly; this is a likely reason for its small advantage in ranking. More importantly, its 120 trees provide 120 opinions on each application, whereas the Logistic Regression returns one number and cannot express epistemic uncertainty. The Logistic Regression remains in the platform as a simple reference, and its closeness to the forest suggests that much of the available signal is additive.
+
+Two weaknesses are visible even at this ideal threshold. A legitimate applicant aged 50 or older is flagged about 2.6 times as often as a younger one. In addition, the common threshold hides a change between the two test months: for the forest, the FPR is 6.1\,\% in month~6 and 3.8\,\% in month~7, although the average is exactly 5\,\%. These two observations motivate the fair mode and the adaptive threshold.
+
+\subsection{Most Important Features}
+Table~\ref{tab:features} lists the ten most important inputs of the Random Forest. The ranking uses the mean decrease in impurity (MDI) of the forest~\cite{breiman2001}, with the contributions of one-hot columns summed for each original input. Since this measure is computed on training data and tends to favour inputs with many distinct values, the table also gives the permutation importance, defined as the loss of AUC when the values of an input are shuffled. It was calculated on all 2,878 frauds and 30,000 randomly selected legitimate applications of months 6--7, with three repetitions.
+
+\begin{table}[!t]
+\caption{Ten most important inputs of the Random Forest (AUC loss = permutation importance)}
+\label{tab:features}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{clcc}
+\toprule
+Rank & Input & MDI & AUC loss\\
+\midrule
+1 & Housing status & 0.124 & 0.0380\\
+2 & Device operating system & 0.092 & 0.0338\\
+3 & Months at current address & 0.064 & 0.0111\\
+4 & Name--e-mail similarity & 0.059 & 0.0086\\
+5 & Credit risk score & 0.055 & 0.0029\\
+6 & Intended initial transfer & 0.042 & 0.0046\\
+7 & Months at previous address & 0.038 & 0.0105\\
+8 & Days since request & 0.036 & 0.0003\\
+9 & Application velocity, 4 weeks & 0.035 & 0.0002\\
+10 & Same-ZIP applications, 4 weeks & 0.035 & 0.0011\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Both measures agree on the first two inputs. Housing status and operating system are the strongest indicators, followed by address history and the similarity between name and e-mail address. These are plausible signs of a fabricated identity, because a false applicant often lacks a stable address and uses an unrelated e-mail account. The measures disagree on the last three entries, which occupy many splits in the trees but contribute almost nothing to the ranking of later data. Two binary inputs outside the table, a valid home phone (0.0173) and the possession of other cards (0.0165), rank third and fourth by permutation. The four-week velocity deserves special attention: it is the input that drifts most strongly, yet shuffling it changes the AUC by only 0.0002. This explains a result of the next stage, namely that the inputs shift severely while the score distribution moves only slightly.
+
+\subsection{Stage 2: Drift-Aware Threshold}
+The monitor confirms strong drift. Relative to month~2, the PSI of the four-week velocity lies between 3.0 and 5.2 in months 3--7, that of the 24-hour velocity rises from 0.27 to 2.92, and that of the credit risk score lies between 0.21 and 0.44. The PSI of the model score, in contrast, never exceeds 0.06. A monitor that watched only the score would have reported a stable system while the realised FPR was up to 4.3 percentage points above its target.
+
+\begin{table*}[!t]
+\caption{Stage 2: threshold policies on drifting data (deviations in percentage points, pp; best value of each block in bold)}
+\label{tab:drift}
+\centering
+\setlength{\tabcolsep}{3.2pt}
+\footnotesize
+\begin{tabular}{llccccccc}
+\toprule
+Scorer and stream & Policy & Mean $|\mathrm{FPR}-5\,\%|$ & Mean FPR & Max.\ FPR & Batches within $\pm1$\,pp & Mean recall & PE (age) & Recalibrations\\
+\midrule
+Gradient boosting, & Static & 2.41 pp & 7.41\,\% & 9.33\,\% & 0\,\% & 59.9\,\% & 0.387 & 0\\
+months 3--7, & Drift-aware & 0.87 pp & 5.19\,\% & 8.55\,\% & \textbf{80\,\%} & 51.7\,\% & 0.364 & 6\\
+20 batches & Drift-aware, fair & \textbf{0.77 pp} & 5.29\,\% & 8.54\,\% & \textbf{80\,\%} & 48.4\,\% & \textbf{0.906} & 6\\
+ & Every batch (ablation) & 0.78 pp & 5.19\,\% & 8.55\,\% & \textbf{80\,\%} & 51.5\,\% & 0.362 & 18\\
+\midrule
+Random Forest, & Static & 2.03 pp & 2.97\,\% & 3.12\,\% & 0\,\% & 37.0\,\% & 0.371 & 0\\
+month 7, & Drift-aware & 0.71 pp & 4.67\,\% & 5.48\,\% & \textbf{75\,\%} & \textbf{47.0\,\%} & 0.395 & 1\\
+8 batches & Drift-aware, fair & \textbf{0.63 pp} & 4.74\,\% & 5.35\,\% & \textbf{75\,\%} & 45.0\,\% & \textbf{0.878} & 1\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.94\textwidth]{figures/drift_fpr_stream.png}
+\caption{Stage 2 on the 20 batches of months 3--7. Left: realised FPR of the static, drift-aware (drift), fair (drift\_fair) and every-batch (always) policies; the dashed line is the 5\,\% target. Right: predictive equality between the age groups.}
+\label{fig:drift}
+\end{figure*}
+
+Table~\ref{tab:drift} and Fig.~\ref{fig:drift} show the effect of adaptation. With the static threshold the mean FPR is 7.41\,\%, and no batch lies within one percentage point of the target. The drift-aware policy brings the mean FPR to 5.19\,\%, reduces the mean deviation from 2.41 to 0.87 points and keeps 16 of the 20 batches within the tolerance. The four remaining batches have clear causes. Batches 0 and 1 precede the first usable labels, so the policy cannot yet react, and this is also why the maximum FPR of 8.55\,\% is not eliminated. Batches 8 and 9 mark the beginning of month~5, where the population changes abruptly and the threshold, still based on the previous month, becomes too strict (3.4\,\% FPR).
+
+Recalibrating before every batch gives a slightly smaller deviation (0.78 points) but needs 18 changes instead of six. The benefit of the drift trigger is thus not higher accuracy, but nearly equal accuracy with one third of the interventions, each of which would have to be documented and approved in a bank.
+
+The higher recall of the static policy, 59.9\,\% against 51.7\,\%, must not be read as an advantage. It is obtained by flagging about 48\,\% more legitimate applicants than the constraint allows. The second block of Table~\ref{tab:drift} shows the opposite situation. For the deployed Random Forest, the threshold from month~6 is too strict in month~7, the FPR drops to 2.97\,\%, and permitted detection capacity remains unused. Here a single recalibration raises recall from 37.0\,\% to 47.0\,\%. Drift can therefore harm customers or the bank, depending on its direction, and the same mechanism corrects both errors.
+
+The fair mode raises predictive equality from 0.364 to 0.906 on the long stream and from 0.395 to 0.878 for the forest. It also gives the smallest FPR deviation. The price is a recall lower by 3.3 and 2.0 percentage points, respectively, compared with the common adaptive threshold. The drift-aware policy without fair mode does not improve fairness at all; on the long stream, predictive equality even falls slightly from 0.387 to 0.364. Fairness must therefore be requested explicitly and does not follow from a well-controlled average.
+
+\subsection{Stage 3: Three-Way Decisions}
+The usefulness of the policy depends on whether uncertainty points to wrong decisions. The right part of Fig.~\ref{fig:unc} confirms this for all three estimators. For the Random Forest, the error rate of the binary rule is 0.1\,\% in the most certain decile, 1.0\,\% in the eighth and 32.6\,\% in the last. The deep ensemble rises from 0.1\,\% to 30.9\,\% and Monte-Carlo dropout from 0.1\,\% to 27.8\,\%.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.94\textwidth]{figures/uncertainty_tradeoff.png}
+\caption{Stage 3 on month 7. Left: error rate of the automated decisions as a function of the share sent to manual review. Right: error rate of the binary rule by decile of epistemic uncertainty.}
+\label{fig:unc}
+\end{figure*}
+
+\begin{table*}[!t]
+\caption{Stage 3: binary rule and three-way policy, calibrated on month 6 and tested on the 96,843 applications of month 7}
+\label{tab:unc}
+\centering
+\footnotesize
+\begin{tabular}{lccccccccc}
+\toprule
+ & & \multicolumn{3}{c}{Binary rule} & \multicolumn{5}{c}{Three-way policy}\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-10}
+Estimator & AUC & Errors & FPR & Recall & Automated errors & Automated FPR & Referred & Automated recall & Assisted recall\\
+\midrule
+Random Forest & 0.869 & \textbf{3,736} & \textbf{2.97\,\%} & 37.0\,\% & \textbf{2,193} ($-41.3\,\%$) & \textbf{1.56\,\%} & \textbf{4.2\,\%} & 12.6\,\% & 50.4\,\%\\
+Deep ensemble & 0.883 & 6,902 & 6.62\,\% & \textbf{58.9\,\%} & 5,522 ($-20.0\,\%$) & 5.33\,\% & 6.5\,\% & \textbf{50.0\,\%} & \textbf{69.6\,\%}\\
+MC dropout & \textbf{0.888} & 5,368 & 4.91\,\% & 52.4\,\% & 3,716 ($-30.8\,\%$) & 3.38\,\% & 6.8\,\% & 32.3\,\% & 65.5\,\%\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:unc} gives the detailed results. The policy reduces the number of automated errors by 41.3\,\% for the Random Forest, 30.8\,\% for Monte-Carlo dropout and 20.0\,\% for the deep ensemble. The relation to the workload is informative. The forest refers 4,066 applications and thereby avoids 1,543 automated errors, or 0.38 per referred case, whereas the binary error rate over all applications is only 0.039. Dropout avoids 0.25 and the deep ensemble 0.22 errors per referred case. The uncertainty of the forest is thus the most selective.
+
+The table also shows what the policy does not do. Automated recall falls for every estimator, and for the forest it falls from 37.0\,\% to 12.6\,\%, because most of the frauds that the binary rule would have flagged are now sent to an analyst. Assisted recall rises to 50.4\,\% only if the analyst recognises them. The policy therefore does not replace human work; it directs that work to a small group in which 13.3\,\% of the applications are fraudulent, about nine times the average rate of month~7.
+
+The comparison between estimators depends on the objective. The neural estimators rank better (AUC 0.883 and 0.888) and find more fraud. The forest makes the fewest errors, partly because its threshold became strict under drift and produced fewer false alarms. If the goal is to minimise wrong automatic decisions with little review effort, the forest is preferable; if the goal is to find as much fraud as possible, Monte-Carlo dropout or the deep ensemble is the better choice.
+
+\begin{table}[!t]
+\caption{Ablation of the referral rule on month 7: automated error rate / referred share (\%)}
+\label{tab:abl}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}
+\toprule
+Referral rule & RF & Deep ens. & MC dropout\\
+\midrule
+None (binary) & 3.86 / 0.0 & 7.13 / 0.0 & 5.54 / 0.0\\
+Grey zone only & 3.75 / 2.4 & 7.27 / 3.6 & 5.55 / 2.7\\
+Mutual information only & 1.99 / 2.9 & 5.57 / 5.5 & 3.76 / 6.4\\
+Predictive entropy only & 2.20 / 2.1 & 3.87 / 3.6 & 3.05 / 2.9\\
+Standard deviation only & 1.90 / 2.7 & 4.97 / 5.2 & 2.75 / 5.6\\
+Grey zone + mutual inf. & 2.36 / 4.2 & 6.10 / 6.5 & 4.12 / 6.8\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:abl} reports the most informative ablation settings and separates the two parts of the policy. The grey zone alone hardly changes the error rate; its role is to raise assisted recall by showing analysts cases just below the threshold. Almost the entire error reduction comes from the uncertainty criterion. Mutual information is not the best criterion in every case: the standard deviation is slightly better for the forest, and predictive entropy is clearly better for the deep ensemble. We retain mutual information in the main results because it is the default criterion of the policy and has a clear interpretation, but the ablation indicates that the criterion should be selected for each estimator. The left part of Fig.~\ref{fig:unc} shows that a larger budget reduces errors steadily. With 9.0\,\% of applications referred, the error rate of the forest falls to 1.26\,\%.
+
+\subsection{Stage 4: Combination of Both Methods}
+Table~\ref{tab:comb} compares the three-way policy with fixed and with adaptive thresholds. The effect depends on the direction in which drift had moved each model. The deep ensemble had exceeded the constraint, and adaptation reduces its automated FPR from 5.33\,\% to 4.42\,\% with a loss of 2.1 points in assisted recall. The Random Forest had become too strict; adaptation raises its assisted recall from 50.4\,\% to 57.8\,\%, while its automated FPR grows to 2.91\,\%, still well below the limit, and its automated error rate rises from 2.36\,\% to 3.67\,\%. Monte-Carlo dropout was already close to its target (4.91\,\% binary FPR), and its results hardly change. The combination therefore works as intended: it corrects a threshold that has moved and leaves a valid one almost untouched. It does not, however, reduce errors in every case.
+
+\begin{table}[!t]
+\caption{Stage 4: three-way policy with static and drift-aware thresholds on month 7 (\%)}
+\label{tab:comb}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llcccc}
+\toprule
+ & & Autom. & Autom. & & Assisted\\
+Estimator & Threshold & FPR & error & Referred & recall\\
+\midrule
+Random Forest & static & 1.56 & 2.36 & 4.2 & 50.4\\
+ & drift-aware & 2.91 & 3.67 & 5.1 & 57.8\\
+Deep ensemble & static & 5.33 & 6.10 & 6.5 & 69.6\\
+ & drift-aware & 4.42 & 5.16 & 6.3 & 67.5\\
+MC dropout & static & 3.42 & 4.15 & 6.8 & 66.3\\
+ & drift-aware & 3.48 & 4.22 & 6.8 & 66.4\\
+\bottomrule
+\multicolumn{6}{p{0.95\columnwidth}}{\scriptsize The static dropout values differ slightly from Table~\ref{tab:unc} because the rows are processed in a different order and dropout masks are random.}
+\end{tabular}
+\end{table}
+
+%% ======================================================================
+\section{System Implementation and Reproducibility}
 \label{sec:devops}
-The research code is deployed as a multi-technology platform so that the reported behaviour can be reproduced, inspected and used through a web interface (Fig.~\ref{fig:arch}).
+The methods are available as a working application, so that the reported behaviour can be inspected interactively and repeated by others. Fig.~\ref{fig:arch} shows its structure.
 
 \begin{figure*}[!t]
 \centering
@@ -164,35 +517,31 @@ The research code is deployed as a multi-technology platform so that the reporte
 \node[box=blue!8] (ui) {\textbf{frontend}\\Angular 22 SPA\\nginx 1.29 :80\\reverse proxy \texttt{/api}};
 \node[box=green!10, right=1.5cm of ui] (php) {\textbf{backend-php}\\PHP 8.3 + Apache :8080\\auth, sessions, catalog,\\records, CORS (SQLite)};
 \node[box=orange!12, right=1.5cm of php] (ml) {\textbf{ml-service}\\Python 3.12, Flask 3.1\\scikit-learn models\\Novelty 1 + 2 (:5000)};
-\node[left=1.1cm of ui, font=\footnotesize, align=center] (user) {Browser /\\analyst};
+\node[left=1.5cm of ui, font=\footnotesize, align=center] (user) {Browser /\\analyst};
 \draw[arr] (user) -- node[lab]{HTTP} (ui);
 \draw[arr] (ui) -- node[lab]{/api/* JSON} (php);
 \draw[arr] (php) -- node[lab]{cURL JSON} (ml);
 \begin{scope}[on background layer]
 \node[draw, dashed, rounded corners, fit=(ui)(php)(ml), inner sep=8pt, label={[font=\scriptsize]above:Docker Compose, bridge network \texttt{fraudnet}, Amazon EC2 host}] {};
 \end{scope}
-\node[box=gray!10, below=1.1cm of php, text width=12.5cm, minimum height=0.9cm] (ci) {GitHub: \texttt{feature/*}$\to$\texttt{develop}$\to$\texttt{main} \quad|\quad \texttt{backend-ci.yml} (Composer, \texttt{php -l}, PHPStan, PHPUnit) \quad|\quad \texttt{frontend-ci.yml} (npm ci, ESLint, Vitest, build)\\ \texttt{integration-e2e.yml}: Compose up $\to$ curl + PHPUnit E2E $\to$ Ansible $\times2$ $\to$ \emph{deploy (needs e2e)} $\to$ EC2};
+\node[box=gray!10, below=1.1cm of php, text width=12.5cm, minimum height=0.9cm, font=\scriptsize] (ci) {GitHub: \texttt{feature/*}$\to$\texttt{develop}$\to$\texttt{main} \quad|\quad \texttt{backend-ci.yml} (Composer, \texttt{php -l}, PHPStan, PHPUnit) \quad|\quad \texttt{frontend-ci.yml} (npm ci, ESLint, Vitest, build)\\ \texttt{integration-e2e.yml}: Compose up $\to$ curl + PHPUnit E2E $\to$ Ansible $\times2$ $\to$ \emph{deploy job (needs e2e)}};
 \end{tikzpicture}
 \caption{Platform architecture and delivery pipeline. Only the frontend (80) and the PHP API (8080) are published; the ML service is reachable only inside the Docker network.}
 \label{fig:arch}
 \end{figure*}
 
-\subsection{PHP backend and frontend integration}
-The mandatory PHP tier is a Composer project (PSR-4 autoloading, PHP~8.3) with a small router and controllers for health, authentication, catalog, prediction and records. Users register and log in with \texttt{password\_hash}/\texttt{password\_verify}; sessions are random 256-bit bearer tokens of which only a SHA-256 hash is stored, with a configurable lifetime. Every prediction request is validated against the same 31-feature schema as the model (missing, unknown or invalid categorical values return HTTP 400), forwarded to the ML service with cURL over the Docker network, and stored as a record (input, full model output, decision, status) for the signed-in analyst; records can be listed, filtered by decision, inspected, re-labelled after review and deleted. The research endpoints of Novelty~1 (drift batch, status, reset) are orchestrated through PHP, so the browser talks only to the PHP API. CORS headers are emitted for the origins listed in \texttt{CORS\_ALLOWED\_ORIGINS}. The Angular UI adds login/registration, a records view and a model catalog to the prediction, drift-monitor and research tabs; an HTTP interceptor attaches the bearer token.
+The platform consists of three services. The Angular interface offers single predictions, a drift monitor, stored records and the research results. The PHP~8.3 service is the only public programming interface; it manages registration, login and prediction records, and it checks every request against the same 31-input schema that was used for training, so that incomplete or invalid applications are rejected before they reach a model. The Python service loads the stored pipelines, thresholds and policies and is reachable only within the private container network. This separation allows the research code to change without affecting user management.
 
-\subsection{Containers and orchestration}
-Each tier has its own Dockerfile and \texttt{.dockerignore} (excluding \texttt{vendor/}, \texttt{node\_modules/}, virtual environments, caches, \texttt{.env} and the 163\,MB raw CSV). The PHP image is a two-stage build (Composer stage installing only production dependencies, \texttt{php:8.3-apache} runtime on port 8080); the frontend is a two-stage build (Node 24 production bundle, \texttt{nginx:1.29-alpine} runtime whose proxy target is injected from an environment variable); the ML image is \texttt{python:3.12-slim}, pinned to scikit-learn~1.9.1, the version the models were serialised with. Images carry semantic tags (\texttt{v1.0.0}) and \texttt{latest}. A root \texttt{compose.yaml} defines the three services on the custom bridge network \texttt{fraudnet}, a named volume for the SQLite database, health checks and \texttt{depends\_on: service\_healthy} ordering; all runtime settings (ports, image tag, ML URL, timeouts, database path, token lifetime, CORS origins, model directory) come from \texttt{.env}, documented in \texttt{.env.example}. The platform starts with the single command \texttt{docker compose up -d --build}.
+Each service has its own container image with fixed software versions. This is particularly relevant for the models, which are loaded with the library version that created them. Docker Compose starts the services in the order of their health checks with a single command, and all settings are supplied through a documented environment file.
 
-\subsection{Decoupled and combined CI/CD}
-Three GitHub Actions workflows implement the delivery pipeline. \texttt{backend-ci.yml} runs only on \texttt{backend-php/**} changes: it sets up PHP~8.3, validates and installs Composer dependencies, runs \texttt{php -l} on every file, PHPStan at level~6, 17 PHPUnit unit and integration tests (64 assertions, exercising the complete register$\to$login$\to$predict$\to$records flow against an in-memory database and a fake ML client), archives the production package and JUnit report, and builds the image. \texttt{frontend-ci.yml} runs only on \texttt{frontend/**} changes: \texttt{npm ci}, angular-eslint, a TypeScript type check, Vitest unit tests and the production build. Path filters and separate concurrency groups isolate failures: a PHP failure is reported only by the backend workflow. The third workflow, \texttt{integration-e2e.yml}, runs on every push to \texttt{develop} and \texttt{main}: it builds and starts all containers with Docker Compose, executes 28 curl assertions (UI, health, CORS preflight, registration, login, wrong password, catalog, predictions with all four models, schema rejection, record list/detail/status, authorisation, drift batch and reset, logout), a PHPUnit E2E suite against the live stack, the ML service's pytest suite inside its container, and the Ansible playbook twice. The deployment job \texttt{needs} this job, so any failed assertion blocks deployment to EC2.
-
-\subsection{AWS EC2 deployment}
-The stack runs on an Amazon EC2 instance (\ecInstance, \ecOS, \ecDisk, region \ecRegion) with Docker Engine and the Compose plugin, accessed with an SSH key pair. A dedicated security group allows inbound traffic only on ports 22 (SSH), 80/443 (HTTP/HTTPS) and 8080 (PHP API); the ML service has no published port. Table~\ref{tab:deploy} summarises measured deployment metrics.
+Three automated pipelines run on GitHub Actions. The PHP and Angular pipelines perform static analysis, unit tests and image builds only when their part of the code changes. The third pipeline starts the complete stack, runs 28 end-to-end checks and the tests of the Python service, and applies the Ansible configuration twice to confirm that the second run changes nothing. The deployment job depends on this pipeline; in the recorded runs it was skipped, and the cloud instance was provisioned with the bootstrap script contained in the repository. Table~\ref{tab:deploy} lists the measured values.
 
 \begin{table}[!t]
 \caption{Build, test and deployment metrics}
 \label{tab:deploy}
 \centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{lr}
 \toprule
 Metric & Value\\
@@ -203,26 +552,55 @@ Angular unit tests (Vitest) & 8 passed\\
 Frontend CI duration & 1\,min 59\,s\\
 Integration \& E2E pipeline duration & \ciEtoE\\
 Images (ml / php / frontend) & \imgSizes\\
-EC2 cold start (\texttt{compose up --wait}) & \ecStart\\
+EC2 cold start & \ecStart\\
 Public health check latency (EC2) & \ecLatency\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Configuration management with Ansible}
-An inventory (\texttt{ansible/inventory.ini}) lists the three running containers and uses the \texttt{community.docker.docker} connection plugin~\cite{ansible}, which executes tasks through \texttt{docker exec} on the control node, so no SSH daemon is needed in the containers. The playbook \texttt{install\_monitoring.yml} detects the package manager (\texttt{apt} on the Debian-based PHP and Python images, \texttt{apk} on the Alpine nginx image), installs \texttt{htop}, \texttt{curl}, \texttt{net-tools} and \texttt{procps} only when a binary is missing, and verifies each tool. Because the Alpine image ships without Python, the playbook uses the \texttt{raw} module with explicit \texttt{changed\_when} conditions; the first run reports one change per container and the second run reports \texttt{changed=0}, which the integration pipeline asserts.
+On 19~December 2026 the platform was deployed on an Amazon EC2 \ecInstance{} instance with \ecOS{} in the region \ecRegion. The same 28 checks passed against its public address. These tests show that the software builds, starts and responds as specified. They do not demonstrate predictive accuracy, which is established only by the experiments of Section~V, and they do not amount to an assessment of production readiness.
 
-\subsection{Reproducing the results}
-\begin{enumerate}
-\item \texttt{git clone} the repository~\cite{repo}; \texttt{cp .env.example .env}; \texttt{docker compose up -d --build}; open \texttt{http://localhost}.
-\item Re-train: \texttt{git lfs pull}, then \texttt{training/train\_random\_forest.py}, \texttt{training/train\_logistic\_regression.py}, \texttt{ml-service/train\_novelties.py} and \texttt{ml-service/experiments/run\_experiments.py}, which regenerate all tables and figures of this paper.
-\end{enumerate}
+To reproduce the study, the repository is cloned, the data file is fetched with Git LFS, and the two training scripts, the novelty training script and the experiment script are executed. A separate script, \texttt{baseline\_analysis.py}, produces the confidence intervals, the sample-size study and the feature importances of Stage~1. The experiment script regenerates the result file from which the tables of Stages 2--4 and Figs.~\ref{fig:drift} and~\ref{fig:unc} are derived.
 
-\section{Discussion and Limitations}
-Manual reviewers are assumed to decide referred cases correctly, and the review queue (4--7\,\% of traffic) has a real cost. Recalibration needs at least one batch of delayed labels, so the first batches after a shift are uncorrected. BAF rows have no within-month timestamps, so micro-batches are random splits within a month, and the fair mode equalises FPR across two age groups only. On the engineering side, the platform uses SQLite and a single EC2 host; a production system would add a managed database, TLS termination, container registry promotion and horizontal scaling. The data are synthetic and the models are research prototypes, not intended for real lending decisions.
+%% ======================================================================
+\section{Discussion}
+%WC-DISC
+The main lesson of this study is that the quality of a fraud detector and the quality of its decisions are different things. In the drift experiment the scoring model remained good throughout the stream, with an AUC between 0.88 and 0.91 in every month. A team that monitored only the AUC would have seen no reason to intervene. Nevertheless, the fixed threshold violated its business constraint in every batch. The ranking had survived the passage of time, but the meaning of a particular score value had not. This suggests that a threshold should be treated as a quantity that needs maintenance, and that its realised false-positive rate deserves the same attention as the accuracy of the model.
 
+A second insight concerns the signals used for monitoring. The input that drifted most, the four-week application velocity, was almost irrelevant to the predictions, while the score distribution looked stable although the false-positive rate was clearly wrong. Neither input drift nor score drift alone is therefore a reliable sign of harm. Input drift can raise unnecessary alarms, and score drift can miss a real problem, because a small movement in the upper tail of the scores is hardly visible in the overall distribution but decisive at a 5\,\% operating point. The combination of early statistical signals with later confirmation from labels was more useful than either source, and it achieved almost the same control as constant recalibration with a third of the changes. For a bank this is a practical advantage, since every change of a decision rule must be explained, approved and recorded.
+
+The results also show that drift has a direction, and that both directions matter. In one experiment honest customers would have paid the price through excessive rejections. In the other, the bank would have paid it through undetected fraud, because the threshold had silently become too strict. The second case is easily overlooked, since fewer complaints about false alarms may look like an improvement. Restoring the agreed operating point recovered ten percentage points of recall without retraining the model, while the average rate of false alarms stayed below the agreed limit.
+
+The fairness results call for a careful interpretation. At a common threshold, older applicants who had done nothing wrong were flagged more than twice as often as younger ones. Adapting the common threshold did not help, because it controls only the average. Separate thresholds almost removed the difference, but some fraud that would have been detected among older applicants was then missed. Whether this exchange is acceptable is not a statistical question. It depends on law, on the policy of the institution and on the harm caused by an unjustified rejection. The contribution of the method is to make the exchange visible and adjustable instead of leaving it hidden within a single number.
+
+The three-way policy changes the role of the analyst. In a binary system, analysts typically examine what the model has flagged. Here they receive the cases about which the model is least consistent, and these contain a disproportionate share of its mistakes. The experiments indicate that a small amount of attention, about four in every hundred applications for the forest, is enough to remove roughly two fifths of the wrong automatic decisions. This benefit exists only if the analysts are available and accurate. The sharp fall in the automated recall of the forest makes this dependence explicit: the policy moves difficult frauds from the machine to the human, and an institution without sufficient review capacity would lose protection by adopting it. The review budget should therefore be set from the number of cases that a team can actually process, and the measured curve between referral and error offers a direct way to do so.
+
+It is also instructive that no model was best in every respect. The forest and the linear baseline were practically equal at the operating point, the neural estimators ranked applications better, and the forest made the most selective use of its uncertainty. Choosing a model by a single score would have hidden these differences. In a system that includes human review, the ability to recognise its own doubtful cases can be as valuable as a slightly better ranking. The ablation adds that the simplest measure of disagreement was sometimes the best one, so practitioners need not adopt an elaborate criterion before testing a simple alternative.
+
+Finally, building the complete platform influenced the research itself. Serving the models through an interface with strict input checks required one shared definition of the features, and storing the thresholds together with the model exposed the question of what should happen when they become outdated. The practical implication is that an institution can introduce the two methods step by step around a scoring model that it already owns. It could first run the monitor passively and compare its alarms with the realised false-positive rate, then allow supervised recalibration, and only afterwards introduce referral with a small budget. Each step can be reversed, and none requires the existing model to be replaced.
+%WC-END
+
+%% ======================================================================
+\section{Limitations}
+The findings are subject to several limitations. The most important one concerns the analysts. Assisted recall and the benefit of referral assume that every referred case is decided correctly, although real analysts make mistakes, need time and may be influenced by the model. The reported values are therefore upper bounds, and neither the cost of a review nor the cost of a missed fraud was modelled.
+
+The data impose further restrictions. BAF is synthetic, and although it was generated from real applications, the results may not transfer directly to a particular bank. It provides only the month of each application, so the batches within a month are random divisions and cannot represent changes from day to day. The label delay was simulated as one batch, whereas the confirmation of fraud may take much longer and may remain incomplete. Only one variant of the suite and one protected attribute with two age groups were examined, so fairness with respect to other attributes, or to combinations of attributes, remains unknown.
+
+The method has its own limits. Recalibration cannot react before the first delayed labels are available, which left the first two batches uncorrected, and it lags behind abrupt changes at the beginning of a month. The adjustment of the threshold cannot repair a model whose ranking has deteriorated; in that case retraining remains necessary. The PSI limits, the tolerance band, the blending weights and the review budgets were set by convention or judgement and were not optimised. The drift experiments were run with one random division of the batches and without confidence intervals, so small differences between policies, such as 0.77 and 0.78 percentage points, should not be interpreted.
+
+The models are also modest. The baselines were not tuned systematically, the Logistic Regression was limited to 20 solver passes, and the month index remained among the inputs, although its permutation importance was zero. The recall of the baselines is well below the value published for the spiking network that motivated this project, which was not reimplemented here, so we cannot state how much that model would gain from the proposed decision layer. On the engineering side, the platform uses a file-based database and a single server without encrypted connections. It is a research prototype and must not be used for real decisions about customers.
+
+%% ======================================================================
 \section{Conclusion}
-Drift-aware threshold adaptation keeps a fraud detector at its business FPR constraint and improves fairness under temporal drift, and uncertainty-aware three-way decisions remove up to 41\,\% of automated errors at a small review cost. Delivering these methods as a containerised PHP/Angular/Python platform with decoupled and combined CI/CD, AWS EC2 hosting and Ansible configuration makes every number in this paper reproducible from one repository with one command.
+This paper examined what happens to a fraud detector for bank account opening after its decision threshold has been chosen. Using all 1,000,000 applications of the BAF benchmark in chronological order, it showed that a threshold fixed once can miss its 5\,\% false-positive target in every later batch, even though the ranking quality of the model remains high. It then proposed two additions that surround an existing scoring model without modifying it.
+
+The first, a drift-aware threshold, combines statistical monitoring of inputs and scores with delayed labels. It reduced the mean deviation from the false-positive target from 2.41 to 0.87 percentage points and kept 80\,\% of the batches within the tolerance, compared with none for the fixed threshold, while intervening six times instead of the 18 times needed by permanent recalibration. For the deployed Random Forest it recovered ten percentage points of recall that a too strict threshold had wasted. With separate thresholds for two age groups, predictive equality rose from 0.39 to 0.91, at the cost of about three percentage points of recall relative to the common adaptive threshold.
+
+The second, an uncertainty-aware three-way policy, replaces the forced yes-or-no decision with approval, flagging or referral. Because wrong decisions are concentrated among uncertain cases, referring between 4\,\% and 7\,\% of the applications removed between 20\,\% and 41\,\% of the automated errors for three different uncertainty estimators. The ablation showed that this gain comes from the uncertainty criterion and not from the grey zone around the threshold. When both methods were combined, the adaptive threshold brought an estimator that had exceeded the false-positive limit back below it, and it increased detection where the limit had not been used.
+
+Beyond these numbers, the paper contributes an evaluation design in four stages that separates the effect of the model, the threshold and the decision rule, an analysis that explains why severe input drift may leave the score almost unchanged, and a complete implementation in which the experiments, the services, the tests and the deployment are versioned together. The overall conclusion is that a dependable fraud detection system requires more than an accurate classifier. It also needs a threshold that is maintained over time, a clear statement of which groups bear the errors, and a defined path for cases that the model does not understand.
+
+Future work should replace the ideal analyst by measured or simulated human decisions with limited capacity and explicit costs, and test the methods with real time stamps, longer label delays and the other variants of the benchmark. Applying the decision layer to stronger scoring models, including the spiking network that inspired this study, would show whether its benefits persist as the classifier improves. Learning the monitoring limits and the review budget from operational costs, and combining threshold adaptation with occasional retraining, are further steps towards detectors that remain accurate, fair and accountable after deployment.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
